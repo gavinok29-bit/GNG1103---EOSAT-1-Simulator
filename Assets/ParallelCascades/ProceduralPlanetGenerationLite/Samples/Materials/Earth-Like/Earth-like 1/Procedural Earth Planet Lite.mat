@@ -1,0 +1,80 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Procedural Earth Planet Lite
+  m_Shader: {fileID: -6465566751694194690, guid: 1840111816897394a880878f4cbc69e7, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords:
+  - _OCEAN_ENABLED
+  m_InvalidKeywords: []
+  m_LightmapFlags: 2
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses:
+  - MOTIONVECTORS
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _Color_Gradient_Texture:
+        m_Texture: {fileID: 2800000, guid: 2edbd256af6a73e48b635498f573ae80, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - unity_Lightmaps:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - unity_LightmapsInd:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - unity_ShadowMasks:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Continent_Scale: 1.03796
+    - _Detail_Level: 0
+    - _Fresnel_Power: 10
+    - _Ice_Caps_Edge_Threshold: 0.13187832
+    - _Ice_Caps_Height: 0.94
+    - _OCEAN_ENABLED: 1
+    - _Ocean_Land_Threshold: 0.030422498
+    - _QueueControl: 0
+    - _QueueOffset: 0
+    - _Shallows_Width: 0.05
+    - _Surface_Color_Saturation: 0.4
+    - _Surface_Noise_Scale: 1
+    m_Colors:
+    - _Fresnel_Color: {r: 0, g: 0.45863456, b: 0.4717269, a: 1}
+    - _Ice_Caps_Noise_Params: {r: 8, g: 0.5, b: 2, a: 6}
+    - _Ocean_Color: {r: 0, g: 0.30231068, b: 0.31094056, a: 1}
+    - _Ocean_Depth_Smoothstep: {r: -0.5, g: 1, b: 0, a: 0}
+    - _Randomization_Offset: {r: 116.520325, g: 627.58765, b: -316.5994, a: 0}
+    - _Shallows_Color: {r: 0, g: 0.45863453, b: 0.4717269, a: 1}
+    - _Smoothness_Smoothstep: {r: 1, g: -1, b: 0, a: 0}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
+--- !u!114 &7591778983393763953
+MonoBehaviour:
+  m_ObjectHideFlags: 11
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d0353a89b1f911e48b9e16bdc9f2e058, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Editor::UnityEditor.Rendering.Universal.AssetVersion
+  version: 10
