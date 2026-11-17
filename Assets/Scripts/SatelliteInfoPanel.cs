@@ -17,13 +17,26 @@ using UnityEngine.XR;
 //        ┌────────── GROUND TRACK ───────────┐        (below: world map, see GroundTrackMap)
 //        └───────────────────────────────────┘
 //
+//  POWER DATA (pause menu > SETTINGS > POWER DATA, separate from PANEL INFO) adds a fifth panel,
+//  POWER (channel 2 data, see PowerFeed, with its history graph, PowerGraph), and the five panels
+//  are then spaced evenly around the satellite, one at each corner of a pentagon:
+//
+//                       TIMING & PLAYBACK
+//        POSITION & ATTITUDE            EVENTS & SATELLITE
+//                          [satellite]
+//              GROUND TRACK          POWER
+//
+//  With POWER DATA off, the power panel goes away and the four panels return to the layout above.
+//  Keys 5 = power panel, 6 = power history graph.
+//
 //  ORBIT view:   the panels sit around the satellite (10 units away) and turn to face you.
 //  ONBOARD view: you are inside the satellite, so the panels move to a "cockpit" layout
 //                around your eyes instead: position on the left, events on the right, timing
 //                above, all facing you and leaving the view straight ahead (the Earth) clear.
 //                They are fixed to the satellite, so turn your head (or the stick) to read them.
 //                Untick "Show In Onboard View" to hide them there.
-//  Toggles:  X (left controller) or I = all panels;  keys 1 / 2 / 3 / 4 = position / events / timing / map.
+//  Toggles:  X (left controller) or I = all panels;  keys 1 / 2 / 3 / 4 = position / events / timing / map;
+//            5 = power and 6 = its history graph (POWER DATA setting).
 //  Moving:   headset: point either controller at a panel (a laser shows) and hold its trigger to carry it;
 //            desktop: left-click a panel and drag. A moved panel keeps turning to face you and
 //            stays where you put it around the satellite (or around you, on board).
@@ -45,6 +58,7 @@ public class SatelliteInfoPanel : MonoBehaviour
     public bool showEventsPanel = true;
     public bool showTimingPanel = true;
     public bool showMapPanel = true;
+    public bool showPowerPanel = true;          // POWER DATA setting only
     public bool showInOnboardView = false;
     public float refreshSeconds = 0.25f;
 
@@ -54,6 +68,12 @@ public class SatelliteInfoPanel : MonoBehaviour
     public float topPanelHeight = 2.7f;     // vertical centre of the timing panel
     public float sidePanelAngle = 18f;      // side panels turn in toward you (degrees)
     public float mapPanelDrop = 1.25f;      // gap between the satellite and the top of the map panel
+
+    [Header("Power layout (five panels, evenly spaced)")]
+    [Tooltip("Width / height of the oval the five panels sit on.")]
+    public float fiveLayoutAspect = 1.35f;
+    [Tooltip("Smallest gap between two panels, and between a panel and the satellite (units).")]
+    public float fiveLayoutMargin = 0.35f;
 
     [Header("Onboard view layout (degrees from straight ahead)")]
     public float onboardDistance = 4f;      // units from your eyes
@@ -69,6 +89,8 @@ public class SatelliteInfoPanel : MonoBehaviour
     public Vector2 eventsPanelPixels = new Vector2(640f, 580f);
     public Vector2 timingPanelPixels = new Vector2(640f, 330f);
     public Vector2 mapPanelPixels = new Vector2(760f, 510f);
+    public Vector2 powerPanelPixels = new Vector2(660f, 700f);
+    public float powerGraphPixels = 270f;   // height of the history graph inside the power panel
     public float maxFontSize = 24f;
 
     [Header("Text size")]
@@ -86,6 +108,7 @@ public class SatelliteInfoPanel : MonoBehaviour
     public Color eventsAccent = new Color(1.00f, 0.80f, 0.25f, 1f);
     public Color timingAccent = new Color(0.45f, 1.00f, 0.55f, 1f);
     public Color mapAccent = new Color(0.75f, 0.60f, 1.00f, 1f);
+    public Color powerAccent = new Color(1.00f, 0.55f, 0.25f, 1f);
 
     [Header("Moving the panels")]
     public bool allowGrab = true;
@@ -101,13 +124,16 @@ public class SatelliteInfoPanel : MonoBehaviour
         public TextMeshProUGUI text;
         public string titleKey;
         public Color accent;                 // inspector colour (standard palette)
-        public int index;                    // 0 position, 1 events, 2 timing, 3 map
+        public int index;                    // 0 position, 1 events, 2 timing, 3 map, 4 power
         public SatelliteInfoPanel owner;
         public Image outline, bar;
         public Func<string> body;
         public Vector3 orbitPos, homeOrbitPos;
         public Quaternion orbitRot, homeOrbitRot;
         public float onboardYaw, onboardPitch;
+        public Vector3 standardPos;          // the four-panel (STANDARD) home, kept for switching back
+        public Quaternion standardRot;
+        public float standardYaw, standardPitch;
         public bool onboardMoved;            // false = onboard place comes from yaw / pitch
         public Vector3 onboardPos;
         public Quaternion onboardRot;
@@ -123,10 +149,13 @@ public class SatelliteInfoPanel : MonoBehaviour
     }
 
     Transform group;
-    Panel posPanel, evPanel, timePanel, mapPanel;
+    Panel posPanel, evPanel, timePanel, mapPanel, powerPanel;
+    Panel[] allPanels = new Panel[0];
     GroundTrackMap map;
+    PowerGraph graph;
+    bool fiveLayout;                         // the five-panel (POWER DATA) layout is in place
     float nextRefresh;
-    InputAction toggleAll, toggleX, togglePos, toggleEv, toggleTime, toggleMap, homeKey;
+    InputAction toggleAll, toggleX, togglePos, toggleEv, toggleTime, toggleMap, togglePower, toggleGraph, homeKey;
     float xDownTime = -1f;
     bool xHomed;
     Hand leftHand, rightHand;
@@ -150,6 +179,8 @@ public class SatelliteInfoPanel : MonoBehaviour
         toggleEv = new InputAction("Toggle Events Panel", InputActionType.Button, "<Keyboard>/2");
         toggleTime = new InputAction("Toggle Timing Panel", InputActionType.Button, "<Keyboard>/3");
         toggleMap = new InputAction("Toggle Map Panel", InputActionType.Button, "<Keyboard>/4");
+        togglePower = new InputAction("Toggle Power Panel", InputActionType.Button, "<Keyboard>/5");
+        toggleGraph = new InputAction("Toggle Power Graph", InputActionType.Button, "<Keyboard>/6");
         homeKey = new InputAction("Info Panels Home", InputActionType.Button, "<Keyboard>/h");
         leftHand = MakeHand(false);
         rightHand = MakeHand(true);
@@ -175,7 +206,7 @@ public class SatelliteInfoPanel : MonoBehaviour
     {
         get
         {
-            return new[] { toggleAll, toggleX, togglePos, toggleEv, toggleTime, toggleMap, homeKey,
+            return new[] { toggleAll, toggleX, togglePos, toggleEv, toggleTime, toggleMap, togglePower, toggleGraph, homeKey,
                            leftHand.grip, leftHand.pos, leftHand.rot, leftHand.aimPos, leftHand.aimRot,
                            rightHand.grip, rightHand.pos, rightHand.rot, rightHand.aimPos, rightHand.aimRot };
         }
@@ -252,6 +283,22 @@ public class SatelliteInfoPanel : MonoBehaviour
         map.link = link;
         map.Build((RectTransform)mapPanel.root, 92f, 96f, 22f);   // header / three-line key / sides
         mapPanel.body = map.InfoLine;
+
+        // 5th panel (POWER DATA only): power, with its history graph along the bottom
+        powerPanel = BuildPanel("Power", "panel_power", powerAccent, powerPanelPixels, Vector3.zero, 0f, PowerFeed.Readout);
+        powerPanel.index = 4;
+        graph = powerPanel.root.gameObject.AddComponent<PowerGraph>();
+        graph.Build((RectTransform)powerPanel.root, (RectTransform)powerPanel.text.transform, powerGraphPixels, 26f);
+
+        allPanels = new[] { posPanel, evPanel, timePanel, mapPanel, powerPanel };
+        foreach (Panel p in allPanels)
+        {
+            p.standardPos = p.homeOrbitPos;
+            p.standardRot = p.homeOrbitRot;
+            p.standardYaw = p.onboardYaw;
+            p.standardPitch = p.onboardPitch;
+        }
+        ApplyLayout(PowerFeed.Active);
 
         laserMat = new Material(Shader.Find("Sprites/Default"));
         leftHand.laser = MakeLaser("Panel Grab Laser (left)");
@@ -358,8 +405,14 @@ public class SatelliteInfoPanel : MonoBehaviour
         if (toggleEv.WasPressedThisFrame()) showEventsPanel = !showEventsPanel;
         if (toggleTime.WasPressedThisFrame()) showTimingPanel = !showTimingPanel;
         if (toggleMap.WasPressedThisFrame()) showMapPanel = !showMapPanel;
+        if (togglePower.WasPressedThisFrame()) showPowerPanel = !showPowerPanel;
+        if (toggleGraph.WasPressedThisFrame() && PowerFeed.Active) PowerFeed.ToggleGraph();
         if (homeKey.WasPressedThisFrame()) Home();
         UpdateXButton();
+
+        // POWER DATA on/off (pause menu): five panels evenly spaced, or the usual four.
+        bool advanced = PowerFeed.Active;
+        if (advanced != fiveLayout) ApplyLayout(advanced);
 
         if (rig == null) rig = VRViewRig.Instance;
         bool onboard = rig != null && rig.CurrentView == VRViewRig.View.Onboard;
@@ -368,6 +421,7 @@ public class SatelliteInfoPanel : MonoBehaviour
         SetVisible(evPanel, visible && showEventsPanel);
         SetVisible(timePanel, visible && showTimingPanel);
         SetVisible(mapPanel, visible && showMapPanel);
+        SetVisible(powerPanel, visible && showPowerPanel && fiveLayout);
 
         Camera cam = ViewFocus.Get(rig);
         bool cockpit = onboard && ViewFocus.Override == null && cam != null;
@@ -394,22 +448,99 @@ public class SatelliteInfoPanel : MonoBehaviour
         UpdateGrab(visible ? cam : null, cockpit);
         if (!visible) return;
 
-        if (cockpit) { PlaceOnboard(posPanel); PlaceOnboard(evPanel); PlaceOnboard(timePanel); PlaceOnboard(mapPanel); }
-        else { PlaceOrbit(posPanel); PlaceOrbit(evPanel); PlaceOrbit(timePanel); PlaceOrbit(mapPanel); }
+        foreach (Panel p in allPanels) { if (cockpit) PlaceOnboard(p); else PlaceOrbit(p); }
 
         if (Time.unscaledTime >= nextRefresh)
         {
             nextRefresh = Time.unscaledTime + refreshSeconds;
-            Refresh(posPanel);
-            Refresh(evPanel);
-            Refresh(timePanel);
-            Refresh(mapPanel);
+            if (graph != null) graph.SetShown(PowerFeed.ShowGraph);
+            foreach (Panel p in allPanels) Refresh(p);
             if (map != null && mapPanel.canvas.enabled) map.Redraw();
+            if (graph != null && powerPanel.canvas.enabled) graph.Redraw(PowerFeed.Instance);
         }
     }
 
-    /// <summary>0 = position & attitude, 1 = events & satellite, 2 = timing & playback, 3 = ground track map.</summary>
-    Panel ByIndex(int i) { return i == 0 ? posPanel : i == 1 ? evPanel : i == 2 ? timePanel : i == 3 ? mapPanel : null; }
+    /// <summary>0 = position & attitude, 1 = events & satellite, 2 = timing & playback, 3 = ground track map,
+    /// 4 = power (POWER DATA setting only).</summary>
+    Panel ByIndex(int i)
+    {
+        return i == 0 ? posPanel : i == 1 ? evPanel : i == 2 ? timePanel : i == 3 ? mapPanel : i == 4 ? powerPanel : null;
+    }
+
+    // ---- layouts ----------------------------------------------------------------------
+
+    // Corner of the pentagon each panel takes in the five-panel layout (degrees, 90 = straight up):
+    // timing on top, position and events either side, the map and power below.
+    static readonly float[] PentagonAngle = { 162f, 18f, 90f, 234f, 306f };
+
+    /// <summary>Switch between the usual four-panel layout and the five-panel one (POWER DATA on). Panels
+    /// that were moved by hand go back to their places in the new layout.</summary>
+    void ApplyLayout(bool five)
+    {
+        fiveLayout = five;
+        if (allPanels.Length < 5) return;
+        if (five)
+        {
+            Vector3[] pos = FiveLayoutPositions();
+            for (int i = 0; i < 5; i++)
+            {
+                Panel p = allPanels[i];
+                float a = PentagonAngle[i] * Mathf.Deg2Rad;
+                float cos = Mathf.Cos(a), sin = Mathf.Sin(a);
+                p.homeOrbitPos = pos[i];
+                p.homeOrbitRot = Quaternion.Euler(0f, sidePanelAngle * cos, 0f);   // the side ones turn in toward you
+                p.onboardYaw = onboardSideYaw * cos;
+                p.onboardPitch = sin >= 0f ? onboardTopPitch * sin : Mathf.Abs(onboardMapPitch) * sin;
+            }
+        }
+        else
+        {
+            foreach (Panel p in allPanels)
+            {
+                p.homeOrbitPos = p.standardPos;
+                p.homeOrbitRot = p.standardRot;
+                p.onboardYaw = p.standardYaw;
+                p.onboardPitch = p.standardPitch;
+            }
+        }
+        Home();
+    }
+
+    // Panel centres on an oval round the satellite, one per pentagon corner. The oval starts small and
+    // grows until no two panels overlap and none covers the satellite, whatever the panel sizes are.
+    Vector3[] FiveLayoutPositions()
+    {
+        var half = new Vector2[5];
+        for (int i = 0; i < 5; i++)
+        {
+            RectTransform rt = (RectTransform)allPanels[i].root;
+            half[i] = rt.sizeDelta * Upp * 0.5f;
+        }
+        float clear = Mathf.Max(1.3f, sideGap), m = fiveLayoutMargin;
+        var c = new Vector2[5];
+        float r = 1.5f;
+        for (int iter = 0; iter < 300; iter++)
+        {
+            for (int i = 0; i < 5; i++)
+            {
+                float a = PentagonAngle[i] * Mathf.Deg2Rad;
+                c[i] = new Vector2(Mathf.Cos(a) * r * fiveLayoutAspect, Mathf.Sin(a) * r);
+            }
+            bool ok = true;
+            for (int i = 0; i < 5 && ok; i++)
+            {
+                if (Mathf.Abs(c[i].x) < half[i].x + clear && Mathf.Abs(c[i].y) < half[i].y + clear) ok = false;
+                for (int j = i + 1; j < 5 && ok; j++)
+                    if (Mathf.Abs(c[i].x - c[j].x) < half[i].x + half[j].x + m &&
+                        Mathf.Abs(c[i].y - c[j].y) < half[i].y + half[j].y + m) ok = false;
+            }
+            if (ok) break;
+            r *= 1.03f;
+        }
+        var pos = new Vector3[5];
+        for (int i = 0; i < 5; i++) pos[i] = new Vector3(c[i].x, c[i].y, 0f);
+        return pos;
+    }
 
     void PlaceOnboard(Panel p)
     {
@@ -434,7 +565,7 @@ public class SatelliteInfoPanel : MonoBehaviour
     public void Home()
     {
         ReleaseAll();
-        foreach (Panel p in new[] { posPanel, evPanel, timePanel, mapPanel })
+        foreach (Panel p in allPanels)
         {
             if (p == null) continue;
             p.orbitPos = p.homeOrbitPos;
@@ -585,7 +716,7 @@ public class SatelliteInfoPanel : MonoBehaviour
     {
         Panel best = null;
         dist = grabRayLength;
-        foreach (Panel p in new[] { posPanel, evPanel, timePanel, mapPanel })
+        foreach (Panel p in allPanels)
         {
             float d;
             if (HitPanel(p, ray, out d) && d < dist) { best = p; dist = d; }

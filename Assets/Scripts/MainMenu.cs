@@ -114,6 +114,17 @@ public class MainMenu : MonoBehaviour
     void Start()
     {
         SkinConsole();
+        StandOut(hint);
+        StandOut(sourceInfo);
+        // always one line, shrunk to fit: a second line would drop behind the pedestal
+        foreach (TextMeshPro t in new[] { hint, sourceInfo })
+            if (t != null)
+            {
+                t.textWrappingMode = TextWrappingModes.NoWrap;
+                t.enableAutoSizing = true;
+                t.fontSizeMin = 0.05f;
+                t.overflowMode = TextOverflowModes.Overflow;
+            }
         ShowTutorial(false);
         Refresh();
     }
@@ -217,7 +228,7 @@ public class MainMenu : MonoBehaviour
         SetLabel(missionControlButton, Loc.T("menu_missioncontrol"));
         SetLabel(languageButton, Loc.T("menu_language"));
         SetLabel(backButton, Loc.T("menu_back"));
-        Set(sourceInfo, live ? Loc.T("menu_source_live_info") : Loc.T("menu_source_file_info") + "\n" + ChosenRecording());
+        Set(sourceInfo, live ? Loc.T("menu_source_live_info") : ChosenRecording());   // one line: it must fit above the pedestal
         SetLabel(recordingsButton, "+");
         Set(tutorialTitle, Loc.T("tut_title"));
         Set(tutorialBody, Loc.T("tut_body"));
@@ -226,10 +237,21 @@ public class MainMenu : MonoBehaviour
     static string ChosenRecording()
     {
         string path = LaunchSettings.RecordingPath;
-        foreach (RecordingLibrary.Entry en in RecordingLibrary.All())
-            if (en.path == path)
-                return Loc.F("rec_playing", RecordingLibrary.Title(en), RecordingLibrary.When(en));
-        return Loc.F("rec_playing", Loc.T("rec_builtin"), Loc.T("rec_builtin_when"));
+        if (path != RecordingLibrary.BuiltInPath)
+            foreach (RecordingLibrary.Entry en in RecordingLibrary.All())
+                if (en.path == path)
+                    return Loc.F("rec_playing", RecordingLibrary.Title(en) + "  ·  " + RecordingLibrary.When(en));
+        return Loc.F("rec_playing", Loc.T("rec_builtin"));
+    }
+
+    /// <summary>Bright yellow with a dark outline, readable over the Earth and the stars.</summary>
+    public static void StandOut(TMP_Text t)
+    {
+        if (t == null) return;
+        t.color = new Color(1f, 0.86f, 0.25f, 1f);
+        t.fontStyle |= FontStyles.Bold;
+        t.outlineWidth = 0.22f;
+        t.outlineColor = new Color32(0, 0, 0, 230);
     }
 
     static void Set(TextMeshPro t, string s) { if (t != null) t.text = s; }

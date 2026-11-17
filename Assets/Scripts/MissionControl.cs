@@ -18,7 +18,11 @@ using TrackedPoseDriver = UnityEngine.InputSystem.XR.TrackedPoseDriver;
 //                     point at one and pull the trigger (or click it) to put it on the big screen
 //    left monitor     POSITION & ATTITUDE and TIMING & PLAYBACK panels
 //    right monitor    EVENTS & SATELLITE and GROUND TRACK panels
+//    power monitor    on the right wall: the POWER panel (POWER DATA setting only; otherwise it says
+//                     how to turn it on), with a POWER GRAPH button on its bezel that shows / hides
+//                     the power history graph. Added by this script, so older rooms get it too.
 //    back wall        a window onto orbit: the satellite, the Earth and the Sun
+//    left wall        a full-length mirror (MirrorSurface) showing you as an astronaut (PlayerAvatar)
 //    desk             ENTER SIMULATION (goes into the simulator, same moment of the recording),
 //                     MAIN MENU, SETTINGS (the pause menu: settings and keybinds), and
 //                     pause / speed / skip buttons for the recording
@@ -68,6 +72,13 @@ public class MissionControl : MonoBehaviour, IMenuHandler
     public float windowFov = 75f;
     public float onboardNearClip = 0.9f;    // skip the inside of the satellite's hull
 
+    [Header("Power monitor (right wall)")]
+    public bool powerMonitor = true;
+    public float powerMonitorZ = 0.9f;      // along the right wall: beside the desk, clear of the racks
+    public float powerScreenWidth = 1.7f;
+    public Color graphButtonColor = new Color(0.55f, 0.30f, 0.10f, 1f);
+    public Color graphButtonHover = new Color(1.00f, 0.55f, 0.25f, 1f);
+
     // ---------------------------------------------------------------------------------
 
     VRLinkClient link;
@@ -80,8 +91,11 @@ public class MissionControl : MonoBehaviour, IMenuHandler
 
     Camera mainCam, windowCam;
     readonly Camera[] tileCams = new Camera[5];
-    readonly Camera[] panelCams = new Camera[4];
-    readonly Renderer[] panelScreens = new Renderer[4];
+    readonly Camera[] panelCams = new Camera[5];
+    readonly Renderer[] panelScreens = new Renderer[5];
+    Renderer powerScreen;
+    TextMeshPro powerTitle, powerOffText;
+    MenuButton graphButton;
     readonly List<Object> owned = new List<Object>();
     readonly bool[] ignoredBefore = new bool[32];
 
@@ -93,6 +107,7 @@ public class MissionControl : MonoBehaviour, IMenuHandler
         LaunchSettings.MissionControlMode = true;
         AddSettingsButton();
         AddSolidColliders();
+        BuildPowerMonitor();
         // The room never bumps into the simulator's satellite / Earth colliders.
         for (int i = 0; i < 32; i++)
         {
@@ -106,6 +121,72 @@ public class MissionControl : MonoBehaviour, IMenuHandler
 
         foreach (MenuButton b in FindObjectsByType<MenuButton>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             if (b.gameObject.scene == gameObject.scene) b.handler = this;
+    }
+
+    // ---- mirror and avatar ---------------------------------------------------------
+
+    [Header("Mirror (left wall)")]
+    public bool mirror = true;
+    public Vector3 mirrorCentre = new Vector3(-5.05f, 1.25f, -2.4f);
+    public Vector2 mirrorSize = new Vector2(1.2f, 2.0f);
+    [Tooltip("Your body in the mirror (a rigged astronaut). Empty = a simple astronaut made of primitives. " +
+             "Tools > EOSAT-1 > Decorate Mission Control sets the Low-Poly Sci-Fi Pack's astronaut.")]
+    public GameObject avatarPrefab;
+
+    void BuildMirror()
+    {
+        if (!mirror || playerCamera == null) return;
+        int avatarBit = 1 << PlayerAvatar.AvatarLayer;
+
+        // the room's lights also light the avatar (they only light the room's layer)
+        foreach (GameObject root in gameObject.scene.GetRootGameObjects())
+            foreach (Light l in root.GetComponentsInChildren<Light>(true))
+                if ((l.cullingMask & (1 << Layer)) != 0) l.cullingMask |= avatarBit;
+
+        Transform origin = pointer != null ? pointer.transform : playerCamera.transform.root;
+        Transform left = pointer != null ? pointer.leftController : null;
+        Transform right = pointer != null ? pointer.rightController : null;
+        PlayerAvatar avatar = PlayerAvatar.Create(playerCamera.transform, left, right, origin, avatarPrefab);
+        owned.Add(avatar.gameObject);
+
+        Vector3 facing = Vector3.right;                                   // into the room from the left wall
+        // the kit's wall panels are thick: find their real surface (they got solid boxes in Awake)
+        Vector3 centre = mirrorCentre;
+        RaycastHit wallHit;
+        Vector3 from = new Vector3(0f, centre.y, centre.z);
+        if (Physics.Raycast(from, -facing, out wallHit, 10f, 1 << Layer, QueryTriggerInteraction.Ignore))
+            centre.x = wallHit.point.x + 0.09f;                           // just in front of it (the frame is 6 cm deep)
+        MirrorSurface m = MirrorSurface.Create(null, centre, facing, mirrorSize, playerCamera,
+                                               (1 << Layer) | avatarBit, Layer);
+        owned.Add(m.gameObject);
+
+        // a dark frame behind the glass, down to the floor, solid so you can't walk into it
+        GameObject frame = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        frame.name = "Mirror Frame";
+        frame.layer = Layer;
+        frame.transform.SetParent(m.transform, false);
+        float bottom = centre.y - mirrorSize.y * 0.5f - 0.1f;
+        float h = mirrorSize.y + 0.2f + bottom;                           // to the floor
+        frame.transform.localPosition = new Vector3(0f, (bottom > 0f ? -bottom * 0.5f : 0f), 0.04f);
+        frame.transform.localScale = new Vector3(mirrorSize.x + 0.12f, h, 0.06f);
+        Shader sh = Shader.Find("Universal Render Pipeline/Lit");
+        var fm = new Material(sh != null ? sh : Shader.Find("Standard"));
+        fm.SetColor("_BaseColor", new Color(0.10f, 0.12f, 0.16f)); fm.color = new Color(0.10f, 0.12f, 0.16f);
+        fm.SetFloat("_Metallic", 0.6f); fm.SetFloat("_Smoothness", 0.5f);
+        frame.GetComponent<MeshRenderer>().sharedMaterial = fm;
+        owned.Add(fm);
+        // glow strip on top, like the monitors
+        GameObject glow = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        Destroy(glow.GetComponent<Collider>());
+        glow.name = "Mirror Glow";
+        glow.layer = Layer;
+        glow.transform.SetParent(m.transform, false);
+        glow.transform.localPosition = new Vector3(0f, mirrorSize.y * 0.5f + 0.06f, 0f);
+        glow.transform.localScale = new Vector3(mirrorSize.x + 0.12f, 0.025f, 0.05f);
+        var gm = new Material(Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color"));
+        gm.SetColor("_BaseColor", new Color(0.3f, 0.85f, 1f)); gm.color = new Color(0.3f, 0.85f, 1f);
+        glow.GetComponent<MeshRenderer>().sharedMaterial = gm;
+        owned.Add(gm);
     }
 
     // The outer walls, floor and desk already collide. Rooms built before this also let you walk
@@ -174,6 +255,148 @@ public class MissionControl : MonoBehaviour, IMenuHandler
         settings.gameObject.SetActive(wasActive);
     }
 
+    // ---- power monitor (right wall) --------------------------------------------------
+
+    // Built here rather than by the scene builder, so rooms built before it get it too. Built in Awake,
+    // before the desk buttons' Start, so the copied button gets its Lean GUI skin at its new size.
+    void BuildPowerMonitor()
+    {
+        if (!powerMonitor) return;
+        Transform right = rightTopScreen != null ? rightTopScreen.transform.parent : null;
+        Material frameMat = PartMaterial(right, "Frame"), glowMat = PartMaterial(right, "Glow"),
+                 standMat = PartMaterial(right, "Stand");
+
+        // Against the right wall's surface (the sci-fi kit's wall panels are thick).
+        float x = 6f - 0.45f;
+        Physics.SyncTransforms();
+        RaycastHit hit;
+        if (Physics.Raycast(new Vector3(0f, 1.8f, powerMonitorZ), Vector3.right, out hit, 10f, 1 << Layer, QueryTriggerInteraction.Ignore))
+            x = hit.point.x - 0.13f;
+
+        var mon = new GameObject("Power Monitor").transform;
+        mon.gameObject.layer = Layer;
+        mon.SetPositionAndRotation(new Vector3(x, 0f, powerMonitorZ), Quaternion.Euler(0f, 90f, 0f));   // faces into the room
+        owned.Add(mon.gameObject);
+
+        float w = powerScreenWidth, h = w * 700f / 660f;     // the power panel's shape
+        const float bottomY = 1.0f, frameBottom = 0.58f;
+        float topY = bottomY + h, frameTop = topY + 0.1f;
+        RoomBox(mon, "Stand", new Vector3(0f, frameBottom / 2f, 0.1f), new Vector3(0.25f, frameBottom, 0.25f), standMat, true);
+        RoomBox(mon, "Frame", new Vector3(0f, (frameTop + frameBottom) / 2f, 0.06f), new Vector3(w + 0.16f, frameTop - frameBottom, 0.1f), frameMat, true);
+        RoomBox(mon, "Glow", new Vector3(0f, frameTop + 0.02f, 0.04f), new Vector3(w + 0.16f, 0.03f, 0.06f), glowMat, false);
+
+        GameObject q = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        Destroy(q.GetComponent<Collider>());
+        q.name = "Screen Power";
+        q.layer = Layer;
+        q.transform.SetParent(mon, false);
+        q.transform.localPosition = new Vector3(0f, bottomY + h / 2f, -0.01f);
+        q.transform.localScale = new Vector3(w, h, 1f);
+        powerScreen = q.GetComponent<Renderer>();
+        powerScreen.shadowCastingMode = ShadowCastingMode.Off;
+        powerScreen.receiveShadows = false;
+        var off = new Material(Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color"));
+        off.SetColor("_BaseColor", new Color(0.01f, 0.02f, 0.04f)); off.color = new Color(0.01f, 0.02f, 0.04f);
+        powerScreen.sharedMaterial = off;
+        owned.Add(off);
+
+        powerTitle = RoomText(mon, "Power Title", new Vector3(0f, frameTop + 0.2f, -0.01f), new Vector2(w + 0.2f, 0.24f), 2.4f);
+        powerOffText = RoomText(mon, "Power Off Note", new Vector3(0f, bottomY + h / 2f, -0.02f), new Vector2(w - 0.3f, h - 0.5f), 1.5f);
+        powerOffText.textWrappingMode = TextWrappingModes.Normal;
+        powerOffText.color = new Color(0.75f, 0.85f, 1f);
+
+        graphButton = CopyDeskButton("powergraph", mon, new Vector3(0f, (bottomY + frameBottom) / 2f, -0.04f), 1.0f);
+        if (graphButton != null)
+        {
+            var list = new List<TextMeshPro>();
+            if (buttonLabels != null) list.AddRange(buttonLabels);
+            if (graphButton.label != null) list.Add(graphButton.label);
+            buttonLabels = list.ToArray();
+        }
+    }
+
+    static Material PartMaterial(Transform monitor, string part)
+    {
+        Transform t = monitor != null ? monitor.Find(part) : null;
+        Renderer r = t != null ? t.GetComponent<Renderer>() : null;
+        if (r != null && r.sharedMaterial != null) return r.sharedMaterial;
+        Shader sh = Shader.Find("Universal Render Pipeline/Lit");
+        var m = new Material(sh != null ? sh : Shader.Find("Standard"));
+        Color c = part == "Glow" ? new Color(0.3f, 0.85f, 1f) : new Color(0.10f, 0.12f, 0.16f);
+        m.SetColor("_BaseColor", c); m.color = c;
+        return m;
+    }
+
+    static void RoomBox(Transform parent, string name, Vector3 pos, Vector3 scale, Material mat, bool solid)
+    {
+        GameObject b = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        b.name = name;
+        b.layer = Layer;
+        b.transform.SetParent(parent, false);
+        b.transform.localPosition = pos;
+        b.transform.localScale = scale;
+        b.GetComponent<Renderer>().sharedMaterial = mat;
+        if (!solid) Destroy(b.GetComponent<Collider>());
+    }
+
+    TextMeshPro RoomText(Transform parent, string name, Vector3 pos, Vector2 size, float fontSize)
+    {
+        var go = new GameObject(name, typeof(RectTransform));
+        go.layer = Layer;
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = pos;
+        var t = go.AddComponent<TextMeshPro>();
+        if (title != null) { t.font = title.font; t.fontSharedMaterial = title.fontSharedMaterial; }
+        t.rectTransform.sizeDelta = size;
+        t.alignment = TextAlignmentOptions.Center;
+        t.enableAutoSizing = true;
+        t.fontSizeMin = 0.3f;
+        t.fontSizeMax = fontSize;
+        t.fontSize = fontSize;
+        t.textWrappingMode = TextWrappingModes.NoWrap;
+        t.color = new Color(0.85f, 0.92f, 1f);
+        return t;
+    }
+
+    // A copy of a desk button (same look and click behaviour) on another part of the room.
+    MenuButton CopyDeskButton(string id, Transform parent, Vector3 localPos, float width)
+    {
+        MenuButton src = null;
+        foreach (MenuButton b in FindObjectsByType<MenuButton>(FindObjectsInactive.Include))
+        {
+            if (b.gameObject.scene != gameObject.scene || b.id.StartsWith("cam")) continue;
+            if (b.id == "pause" || src == null) src = b;
+        }
+        if (src == null) return null;
+
+        GameObject s = src.gameObject;
+        bool wasActive = s.activeSelf;
+        s.SetActive(false);                            // the copy wakes up after it's been resized and moved
+        GameObject go = Instantiate(s, parent, false);
+        s.SetActive(wasActive);
+        go.name = "Button " + id;
+        go.transform.localPosition = localPos;
+        go.transform.localRotation = Quaternion.identity;
+        MenuButton mb = go.GetComponent<MenuButton>();
+        mb.id = id;
+        mb.handler = this;
+        mb.baseColor = graphButtonColor;
+        mb.hoverColor = graphButtonHover;
+        BoxCollider col = go.GetComponent<BoxCollider>();
+        float ws = col != null && col.size.x > 1e-4f ? width / col.size.x : 1f;
+        if (col != null) col.size = Vector3.Scale(col.size, new Vector3(ws, 1f, 1f));
+        if (mb.body != null && mb.body.transform != go.transform)
+            mb.body.transform.localScale = Vector3.Scale(mb.body.transform.localScale, new Vector3(ws, 1f, 1f));
+        if (mb.label != null)
+        {
+            mb.label.name = "Label " + id;
+            var size = mb.label.rectTransform.sizeDelta;
+            mb.label.rectTransform.sizeDelta = new Vector2(Mathf.Max(0.1f, size.x * ws), size.y);
+        }
+        go.SetActive(true);
+        return mb;
+    }
+
     static MenuButton CopyButton(GameObject src, string id, Vector3 localPos, float widthScale)
     {
         GameObject go = Instantiate(src, src.transform.parent, false);
@@ -194,8 +417,19 @@ public class MissionControl : MonoBehaviour, IMenuHandler
         return b;
     }
 
-    void OnEnable() { Loc.Changed += RefreshText; }
-    void OnDisable() { Loc.Changed -= RefreshText; }
+    void OnEnable()
+    {
+        Loc.Changed += RefreshText;
+        PowerSettings.Changed += RefreshText;
+        PowerFeed.GraphChanged += RefreshText;
+    }
+
+    void OnDisable()
+    {
+        Loc.Changed -= RefreshText;
+        PowerSettings.Changed -= RefreshText;
+        PowerFeed.GraphChanged -= RefreshText;
+    }
 
     void OnDestroy()
     {
@@ -210,6 +444,14 @@ public class MissionControl : MonoBehaviour, IMenuHandler
 
     IEnumerator Start()
     {
+        MainMenu.StandOut(hintText);
+        if (hintText != null)
+        {
+            hintText.textWrappingMode = TMPro.TextWrappingModes.NoWrap;   // one line, shrunk to fit the strip
+            hintText.enableAutoSizing = true;
+            hintText.fontSizeMin = 0.05f;
+        }
+        BuildMirror();
         RefreshText();
         SetStatus(Loc.T("mc_loading"));
 
@@ -281,7 +523,7 @@ public class MissionControl : MonoBehaviour, IMenuHandler
     // the simulator hides it too.
     static int MaskFor(VRViewRig.View v)
     {
-        int m = ~((1 << Layer) | (1 << 5));
+        int m = ~((1 << Layer) | (1 << 5) | (1 << PlayerAvatar.AvatarLayer));   // never the room or your avatar
         switch (v)
         {
             case VRViewRig.View.Orbit: return m;
@@ -328,9 +570,11 @@ public class MissionControl : MonoBehaviour, IMenuHandler
         panelScreens[1] = rightTopScreen;    // EVENTS & SATELLITE
         panelScreens[2] = leftBottomScreen;  // TIMING & PLAYBACK
         panelScreens[3] = rightBottomScreen; // GROUND TRACK
-        for (int i = 0; i < 4; i++)
+        panelScreens[4] = powerScreen;       // POWER (right wall, POWER DATA setting)
+        for (int i = 0; i < panelScreens.Length; i++)
         {
             Renderer screen = panelScreens[i];
+            if (screen == null) continue;
             float aspect = ScreenAspect(screen, 1.4f);
             int w = panelTextureWidth, h = Mathf.Max(64, Mathf.RoundToInt(w / aspect));
             Camera c = MakeCamera("MC Panel Feed " + i, w, h, null);
@@ -365,7 +609,7 @@ public class MissionControl : MonoBehaviour, IMenuHandler
         else c.fieldOfView = 60f;
         c.nearClipPlane = 0.05f;
         c.farClipPlane = 20000f;              // the Sun is ~2000 units out
-        c.cullingMask = ~((1 << Layer) | (1 << 5));   // not the room, not head-locked UI
+        c.cullingMask = ~((1 << Layer) | (1 << 5) | (1 << PlayerAvatar.AvatarLayer));   // not the room, not head-locked UI, not your avatar
         var rt = new RenderTexture(w, h, 24) { name = name, antiAliasing = 2 };
         rt.Create();
         owned.Add(rt);
@@ -446,7 +690,7 @@ public class MissionControl : MonoBehaviour, IMenuHandler
     internal void PlacePanelCameras()
     {
         if (!ready || panels == null) return;
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < panelCams.Length; i++)
         {
             Camera c = panelCams[i];
             var rt = panels.GetPanelRect(i);
@@ -480,6 +724,7 @@ public class MissionControl : MonoBehaviour, IMenuHandler
             case "faster": if (link != null) link.Faster(); break;
             case "back60": if (link != null) link.SkipBack(); break;
             case "fwd60": if (link != null) link.SkipForward(); break;
+            case "powergraph": PowerFeed.ToggleGraph(); RefreshText(); break;
         }
     }
 
@@ -512,6 +757,17 @@ public class MissionControl : MonoBehaviour, IMenuHandler
         Set(hintText, Loc.T("mc_hint"));
         Set(windowLabel, Loc.T("mc_window"));
         Set(pickHint, Loc.T("mc_pick"));
+
+        // power monitor: the panel itself with POWER DATA on, otherwise a note saying how to get it
+        bool power = PowerFeed.Active;
+        Set(powerTitle, Loc.T("mc_power_title"));
+        if (powerOffText != null)
+        {
+            if (powerOffText.gameObject.activeSelf == power) powerOffText.gameObject.SetActive(!power);
+            powerOffText.text = Loc.T("mc_power_off");
+        }
+        if (graphButton != null && graphButton.gameObject.activeSelf != power) graphButton.gameObject.SetActive(power);
+
         var views = VRViewRig.AllViews;
         if (mainLabel != null)
         {
@@ -542,6 +798,7 @@ public class MissionControl : MonoBehaviour, IMenuHandler
                     case "Label faster": t.text = Loc.T("mc_faster"); break;
                     case "Label back60": t.text = "-60 s"; break;
                     case "Label fwd60": t.text = "+60 s"; break;
+                    case "Label powergraph": t.text = Loc.T(PowerFeed.ShowGraph ? "mc_graph_hide" : "mc_graph_show"); break;
                 }
             }
     }

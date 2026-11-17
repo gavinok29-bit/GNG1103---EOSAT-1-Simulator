@@ -163,6 +163,9 @@ public class VRLinkClient : MonoBehaviour
     public double StartTime { get { return fileFrames.Count > 0 ? fileFrames[0].met_s : 0; } }
     public double EndTime { get { return fileFrames.Count > 0 ? fileFrames[fileFrames.Count - 1].met_s : 0; } }
     public IList<MissionEvent> Events { get { return events; } }
+    /// <summary>Raised (main thread) when playback reaches an event, or live data produces one.
+    /// TumbleWarning uses it for the one-flash ANTENNA JAMMED alert.</summary>
+    public event Action<MissionEvent> EventReached;
     public string Toast { get { return Time.unscaledTime < toastUntil ? toastText : null; } }
     public string ConnectionInfo { get { return ConnText(); } }
 
@@ -547,6 +550,7 @@ public class VRLinkClient : MonoBehaviour
             return;
         }
 
+        f.MarkPower(raw);
         lastParseOk = true;
         framesReceived++;
         Record(raw, true, f.met_s);
@@ -628,7 +632,7 @@ public class VRLinkClient : MonoBehaviour
                 var head = JsonUtility.FromJson<MessageHeader>(raw);
                 if (head == null || head.type != "state") continue;   // skips the hello line
                 var f = JsonUtility.FromJson<VRState>(raw);
-                if (f != null && f.IsValid()) fileFrames.Add(f); else skipped++;
+                if (f != null && f.IsValid()) { f.MarkPower(raw); fileFrames.Add(f); } else skipped++;
             }
             catch (Exception) { skipped++; }
         }
@@ -676,6 +680,7 @@ public class VRLinkClient : MonoBehaviour
             MissionEvent ev = events[nextEventIndex];
             ShowToast(Loc.F("toast_event", EventsAt(ev.t)), 4f);
             nextEventIndex++;
+            if (EventReached != null) EventReached(ev);
             if (pauseAtEachEvent && !FastForwarding)
             {
                 fileSimTime = ev.t;
@@ -831,6 +836,26 @@ public class VRLinkClient : MonoBehaviour
         events.Add(new MissionEvent { t = t, key = key, arg = arg, arg2 = arg2 });
     }
 
+    /// <summary>An event found by another script (PowerFeed: load shedding, solar strings). It joins the
+    /// breakpoint list in time order; with <paramref name="announce"/> (live data) it also shows a toast
+    /// and raises <see cref="EventReached"/>.</summary>
+    public void AddExtraEvent(double t, string key, string arg = null, bool announce = true)
+    {
+        var ev = new MissionEvent { t = t, key = key, arg = arg };
+        events.Add(ev);
+        events.Sort((x, y) => x.t.CompareTo(y.t));
+        if (IsFilePlayback)
+        {
+            nextEventIndex = 0;
+            while (nextEventIndex < events.Count && events[nextEventIndex].t <= fileSimTime) nextEventIndex++;
+            return;
+        }
+        if (events.Count > MaxLiveEvents) events.RemoveRange(0, events.Count - MaxLiveEvents);
+        if (!announce) return;
+        ShowToast(Loc.F("toast_event", ev.Label), 4f);
+        if (EventReached != null) EventReached(ev);
+    }
+
     void DetectEvents()
     {
         events.Clear();
@@ -839,10 +864,9 @@ public class VRLinkClient : MonoBehaviour
 
         bool tumbleState = RateOf(first) > tumbleRateThreshold;
         if (tumbleState) AddEvent(first.met_s, "ev_tumble_start");
-        bool sadaOn = Mathf.Abs(first.deploy.sada_angle_deg) > 1f;   // already tracking at the start: no event
 
         for (int i = 1; i < fileFrames.Count; i++)
-            CompareFrames(fileFrames[i - 1], fileFrames[i], ref tumbleState, ref sadaOn);
+            CompareFrames(fileFrames[i - 1], fileFrames[i], ref tumbleState);
 
         foreach (CustomBreakpoint cb in customBreakpoints)
             if (cb != null) events.Add(new MissionEvent { t = cb.timeSeconds, custom = cb });
@@ -851,7 +875,7 @@ public class VRLinkClient : MonoBehaviour
     }
 
     // Live data: the same detection, frame by frame, so the events panel works with TCP too.
-    bool liveTumbleState, liveSadaOn, liveDetectStarted;
+    bool liveTumbleState, liveDetectStarted;
     const int MaxLiveEvents = 200;
 
     void DetectLiveEvents(VRState prev, VRState f)
@@ -861,19 +885,22 @@ public class VRLinkClient : MonoBehaviour
             // first frame, or the instructor jumped back in time: start a fresh log
             liveDetectStarted = true;
             liveTumbleState = RateOf(f) > tumbleRateThreshold;
-            liveSadaOn = Mathf.Abs(f.deploy.sada_angle_deg) > 1f;
             if (prev == null || f.met_s < prev.met_s) { events.Clear(); AddEvent(f.met_s, "ev_start"); }
             if (liveTumbleState) AddEvent(f.met_s, "ev_tumble_start");
             return;
         }
         int before = events.Count;
-        CompareFrames(prev, f, ref liveTumbleState, ref liveSadaOn);
-        if (events.Count > before) ShowToast(Loc.F("toast_event", EventsAt(f.met_s)), 4f);
+        CompareFrames(prev, f, ref liveTumbleState);
+        if (events.Count > before)
+        {
+            ShowToast(Loc.F("toast_event", EventsAt(f.met_s)), 4f);
+            if (EventReached != null) for (int i = before; i < events.Count; i++) EventReached(events[i]);
+        }
         if (events.Count > MaxLiveEvents) events.RemoveRange(0, events.Count - MaxLiveEvents);
     }
 
     // One step of event detection: what changed between frame a and the next frame b.
-    void CompareFrames(VRState a, VRState b, ref bool tumbleState, ref bool sadaOn)
+    void CompareFrames(VRState a, VRState b, ref bool tumbleState)
     {
         double t = b.met_s;
 
@@ -892,9 +919,6 @@ public class VRLinkClient : MonoBehaviour
 
         WingEvent(a.deploy.wing_py, b.deploy.wing_py, "+Y", t);
         WingEvent(a.deploy.wing_my, b.deploy.wing_my, "-Y", t);
-
-        // Solar-array drive starts tracking: only the first time (the angle passes 0 again later).
-        if (!sadaOn && Mathf.Abs(b.deploy.sada_angle_deg) > 1f) { sadaOn = true; AddEvent(t, "ev_sada"); }
 
         if (includeEclipseEvents && b.sun.in_eclipse != a.sun.in_eclipse)
             AddEvent(t, b.sun.in_eclipse ? "ev_ecl_in" : "ev_ecl_out");
@@ -1143,7 +1167,6 @@ public class VRLinkClient : MonoBehaviour
             string ant = Loc.State(f.deploy.antenna.state);
             if (f.deploy.antenna.state == "JAMMED") ant = Warn + ant + End;
             sb.Append(Loc.F("e_antenna", ant, Loc.State(f.deploy.antenna.sensor))).Append('\n');
-            if (AdvancedInfo) sb.Append(Loc.F("e_sada", Loc.N(f.deploy.sada_angle_deg, "F1"))).Append('\n');
         }
 
         bool file = IsFilePlayback;
@@ -1266,6 +1289,14 @@ public class VRState
     public EarthData earth;
     public DeployData deploy;
     public MissionData mission;
+    public PowerData power;         // channel 2 only (ICD issue 2, §5a); see PowerFeed
+    [NonSerialized] public bool hasPower;   // true only if the line really had a "power" block
+
+    /// <summary>Sets <see cref="hasPower"/> from the raw line (JsonUtility fills in missing objects).</summary>
+    public void MarkPower(string raw)
+    {
+        hasPower = power != null && raw != null && raw.IndexOf("\"power\"", StringComparison.Ordinal) >= 0;
+    }
 
     public bool IsValid()
     {
@@ -1331,7 +1362,8 @@ public class DeployData
 {
     public WingData wing_py;
     public WingData wing_my;
-    public float sada_angle_deg;
+    // deploy.sada_angle_deg is sent but marked DO NOT USE for the VR project (the flaps are fixed),
+    // so it is deliberately not parsed.
     public AntennaData antenna;
 }
 

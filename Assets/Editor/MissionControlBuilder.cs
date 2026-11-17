@@ -20,6 +20,7 @@ using UnityEngine.SceneManagement;
 //    * behind you: a window onto orbit (the satellite, the Earth and the Sun)
 //    * a desk with ENTER SIMULATION, MAIN MENU and pause / speed / skip buttons
 //    * the player: a copy of the intro screen's XR Origin (walk, turn, point and click)
+//    * textures and details (MissionControlDecor); a mirror and your avatar are added at runtime
 //
 //  It also adds a MISSION CONTROL VIEW button to the intro screen's menu, names layer 30
 //  "Mission Control" and puts the new scene in Build Settings. The room works through the
@@ -99,6 +100,7 @@ public static class MissionControlBuilder
         BuildSideMonitors(root, m, screenOff, ctrl);
         BuildWindow(root, m, screenOff, ctrl);
         BuildDesk(root, m, ctrl, labels);
+        MissionControlDecor.Apply(root, notes);                    // kit textures, racks, crates, pipes
         ctrl.buttonLabels = labels.ToArray();
 
         SetUpPlayer(player, ctrl, notes);

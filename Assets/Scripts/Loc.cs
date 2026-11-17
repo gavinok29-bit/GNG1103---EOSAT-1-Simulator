@@ -111,6 +111,40 @@ public static class Loc
         { "panel_events",    new[] { "EVENTS & SATELLITE",               "ÉVÉNEMENTS ET SATELLITE" } },
         { "panel_time",      new[] { "TIMING & PLAYBACK",                "TEMPS ET LECTURE" } },
         { "panel_map",       new[] { "GROUND TRACK",                     "TRACE AU SOL" } },
+        { "panel_power",     new[] { "POWER",                            "ÉNERGIE" } },
+
+        // power panel (PowerFeed, POWER DATA setting)
+        { "pw_src_live",     new[] { "Channel 2: live power data",       "Canal 2 : données d'énergie en direct" } },
+        { "pw_src_file",     new[] { "Channel 2: power data in this recording", "Canal 2 : données d'énergie de l'enregistrement" } },
+        { "pw_src_est",      new[] { "ESTIMATE from channel 1 (no channel 2 data)", "ESTIMATION à partir du canal 1 (pas de canal 2)" } },
+        { "pw_waiting",      new[] { "connected to {0}, waiting for frames", "connecté à {0}, en attente de trames" } },
+        { "pw_no_ch2",       new[] { "no channel 2 at {0}, retrying",   "pas de canal 2 à {0}, nouvel essai" } },
+        { "pw_none",         new[] { "No data yet",                      "Pas encore de données" } },
+        { "h_pw_now",        new[] { "Now",                              "Maintenant" } },
+        { "pw_gen_used",     new[] { "generated {0} W    used {1} W",    "produit {0} W    consommé {1} W" } },
+        { "pw_net",          new[] { "net {0} W",                        "bilan {0} W" } },
+        { "pw_charging",     new[] { "CHARGING",                         "EN CHARGE" } },
+        { "pw_discharging",  new[] { "DISCHARGING",                      "EN DÉCHARGE" } },
+        { "h_pw_battery",    new[] { "Battery and bus",                  "Batterie et bus" } },
+        { "pw_batt",         new[] { "{0} V   {1} A   {2} °C",            "{0} V   {1} A   {2} °C" } },
+        { "pw_bus",          new[] { "bus {0} V",                        "bus {0} V" } },
+        { "pw_shed",         new[] { "LOAD SHEDDING stage {0}",          "DÉLESTAGE niveau {0}" } },
+        { "pw_shed_none",    new[] { "no load shedding",                 "aucun délestage" } },
+        { "pw_strings",      new[] { "solar strings  A {0}   B {1}",     "chaînes solaires  A {0}   B {1}" } },
+        { "pw_on",           new[] { "ON",                               "ACTIVE" } },
+        { "pw_off",          new[] { "OFF",                              "COUPÉE" } },
+        { "pw_batt_na",      new[] { "battery, bus and strings: channel 2 only", "batterie, bus et chaînes : canal 2 seulement" } },
+        { "h_pw_sources",    new[] { "Where it comes from",              "Provenance" } },
+        { "pw_flaps",        new[] { "flaps   +Y {0} W   -Y {1} W",      "panneaux   +Y {0} W   -Y {1} W" } },
+        { "pw_faces",        new[] { "body faces (W)  +X {0}  -X {1}  +Y {2}  -Y {3}  +Z {4}  -Z {5}",
+                                     "faces (W)  +X {0}  -X {1}  +Y {2}  -Y {3}  +Z {4}  -Z {5}" } },
+        { "pw_graph_hint",   new[] { "6: show the power history graph",  "6 : afficher l'historique de l'énergie" } },
+        { "pg_gen",          new[] { "generated",                        "produit" } },
+        { "pg_used",         new[] { "used",                             "consommé" } },
+        { "pg_soc",          new[] { "battery %",                        "batterie %" } },
+        { "pg_eclipse",      new[] { "shaded: eclipse",                  "ombré : éclipse" } },
+        { "pg_now",          new[] { "now",                              "maintenant" } },
+        { "pg_empty",        new[] { "collecting data...",               "collecte des données..." } },
         { "map_info",        new[] { "LAT {0}   LON {1}   ALT {2} km",   "LAT {0}   LON {1}   ALT {2} km" } },
         { "map_legend",      new[] {
             "<color=#FFFFFF>Spacecraft</color>    <color=#4DA6FF>Ground station</color>    <color=#66FF80>Connected</color>    " +
@@ -143,7 +177,6 @@ public static class Loc
         { "e_no_contact",    new[] { "no ground contact",                "pas de contact sol" } },
         { "e_wing",          new[] { "{0} solar wing  {1}  ({2}%)",      "panneau {0}  {1}  ({2} %)" } },
         { "e_antenna",       new[] { "antenna  {0}  (switch says {1})",  "antenne  {0}  (capteur : {1})" } },
-        { "e_sada",          new[] { "solar array angle  {0}°",          "angle des panneaux  {0}°" } },
         { "e_in",            new[] { "(in {0} s)",                       "(dans {0} s)" } },
         { "e_none",          new[] { "no events yet",                    "aucun événement" } },
 
@@ -210,6 +243,8 @@ public static class Loc
         { "pause_show_vr",   new[] { "SHOW VR HEADSET",                  "VOIR LE CASQUE RV" } },
         { "pause_info_std",  new[] { "PANEL INFO: STANDARD",             "INFO DES PANNEAUX : STANDARD" } },
         { "pause_info_adv",  new[] { "PANEL INFO: ADVANCED",             "INFO DES PANNEAUX : AVANCÉE" } },
+        { "pause_power_on",  new[] { "POWER DATA: ON",                   "DONNÉES D'ÉNERGIE : ACTIVÉES" } },
+        { "pause_power_off", new[] { "POWER DATA: OFF",                  "DONNÉES D'ÉNERGIE : DÉSACTIVÉES" } },
 
         // ---- mission control room ---------------------------------------------------
         { "mc_title",        new[] { "EOSAT-1 MISSION CONTROL",          "CENTRE DE CONTRÔLE EOSAT-1" } },
@@ -226,6 +261,11 @@ public static class Loc
         { "mc_pause",        new[] { "PAUSE",                            "PAUSE" } },
         { "mc_slower",       new[] { "SLOWER",                           "PLUS LENT" } },
         { "mc_faster",       new[] { "FASTER",                           "PLUS VITE" } },
+        { "mc_power_title",  new[] { "POWER",                            "ÉNERGIE" } },
+        { "mc_power_off",    new[] { "Power data is off.\nSETTINGS > POWER DATA: ON",
+                                     "Les données d'énergie sont désactivées.\nPARAMÈTRES > DONNÉES D'ÉNERGIE : ACTIVÉES" } },
+        { "mc_graph_show",   new[] { "POWER GRAPH",                      "GRAPHIQUE" } },
+        { "mc_graph_hide",   new[] { "HIDE GRAPH",                       "MASQUER" } },
 
         // ---- cameras (VRViewRig / CameraWheel) -------------------------------------
         { "cam_free",        new[] { "FREE CAMERA",                      "CAMÉRA LIBRE" } },
@@ -255,11 +295,22 @@ public static class Loc
         { "ctl_l_grip",      new[] { "Grip  zoom in",                    "Poignée  zoom avant" } },
         { "mc_settings",     new[] { "SETTINGS",                         "PARAMÈTRES" } },
 
+        // ---- voice control (VoiceControl) ------------------------------------------
+        { "pause_voice_on",  new[] { "VOICE (HEADSET): ON",              "VOIX (CASQUE) : ACTIVÉE" } },
+        { "pause_voice_off", new[] { "VOICE (HEADSET): OFF",             "VOIX (CASQUE) : DÉSACTIVÉE" } },
+        { "pause_voice_na",  new[] { "VOICE: NOT AVAILABLE",             "VOIX : INDISPONIBLE" } },
+        { "voice_no_mic",    new[] { "Voice: no headset microphone found. Make the headset mic the Windows default input.",
+                                     "Voix : micro du casque introuvable. Choisissez-le comme entrée par défaut dans Windows." } },
+        { "voice_listening", new[] { "Listening... say a command",       "J'écoute... dites une commande" } },
+        { "voice_heard",     new[] { "Voice: {0}",                       "Voix : {0}" } },
+        { "voice_help",      new[] { "Say \"{0}\", then: speed up, slow down, skip forward, skip back, pause, play, next event, go to mission control, free / onboard camera, zoom in / out, camera home, show / hide panels, open settings",
+                                     "Dites « {0} », puis : plus vite, plus lent, avancer, reculer, pause, lecture, événement suivant, centre de contrôle, caméra libre / de bord, zoom avant / arrière, recentrer, paramètres" } },
+
         // ---- recordings list (RecordingPicker / RecordingLibrary) -------------------
         { "rec_title",       new[] { "RECORDINGS",                       "ENREGISTREMENTS" } },
         { "rec_hint",        new[] { "Pick the recording RECORDED FILE plays. Live sessions are saved here automatically.",
                                      "Choisissez l'enregistrement à lire. Les sessions en direct sont enregistrées ici automatiquement." } },
-        { "rec_builtin",     new[] { "Sample recording (built in)",      "Enregistrement d'exemple (intégré)" } },
+        { "rec_builtin",     new[] { "Built-in sample",                  "Exemple intégré" } },
         { "rec_builtin_when",new[] { "built in",                         "intégré" } },
         { "rec_live",        new[] { "Live session",                     "Session en direct" } },
         { "rec_length",      new[] { "{0}, {1} frames",                  "{0}, {1} images" } },
@@ -268,7 +319,7 @@ public static class Loc
         { "rec_more",        new[] { "+{0} more",                        "+{0} autres" } },
         { "rec_selected",    new[] { "PLAYING",                          "CHOISI" } },
         { "rec_folder",      new[] { "OPEN FOLDER",                      "OUVRIR LE DOSSIER" } },
-        { "rec_playing",     new[] { "Recording: {0}  ({1})",            "Enregistrement : {0}  ({1})" } },
+        { "rec_playing",     new[] { "Recording: {0}  ·  + to change",   "Enregistrement : {0}  ·  + pour changer" } },
 
         // ---- standard panel info --------------------------------------------------
         { "h_position",      new[] { "Position",                         "Position" } },
@@ -331,6 +382,9 @@ public static class Loc
 
         // ---- tumble warning ------------------------------------------------------
         { "warn_title",      new[] { "TUMBLING DETECTED",                "CULBUTE DÉTECTÉE" } },
+        { "warn_jam_title",  new[] { "ANTENNA JAMMED",                   "ANTENNE COINCÉE" } },
+        { "warn_jam_sub",    new[] { "The antenna did not deploy fully.\nSee the Events panel.",
+                                     "L'antenne ne s'est pas déployée complètement.\nVoir le panneau des événements." } },
         { "warn_blur",       new[] { "View blurred to prevent motion sickness",
                                      "Vue floutée pour éviter le mal des transports" } },
         { "warn_ff",         new[] { "Fast-forwarding x{0}",             "Avance rapide x{0}" } },
@@ -357,13 +411,16 @@ public static class Loc
         { "ev_wing_start",   new[] { "{0} solar wing deploying",         "Déploiement du panneau solaire {0}" } },
         { "ev_wing_done",    new[] { "{0} solar wing deployed",          "Panneau solaire {0} déployé" } },
         { "ev_wing_state",   new[] { "{0} solar wing: {1}",              "Panneau solaire {0} : {1}" } },
-        { "ev_sada",         new[] { "Solar arrays start tracking the Sun", "Les panneaux commencent à suivre le Soleil" } },
         { "ev_ecl_in",       new[] { "Eclipse begins",                   "Début de l'éclipse" } },
         { "ev_ecl_out",      new[] { "Eclipse ends",                     "Fin de l'éclipse" } },
         { "ev_aos",          new[] { "Contact with {0}",                 "Contact avec {0}" } },
         { "ev_los",          new[] { "Contact lost ({0})",               "Fin du contact ({0})" } },
         { "ev_tumble_start", new[] { "Tumbling starts",                  "Début de la culbute" } },
         { "ev_tumble_end",   new[] { "Tumbling stops",                   "Fin de la culbute" } },
+        { "ev_loadshed",     new[] { "Load shedding stage {0}",          "Délestage niveau {0}" } },
+        { "ev_loadshed_off", new[] { "Load shedding ends",               "Fin du délestage" } },
+        { "ev_string_off",   new[] { "Solar string {0} lost",            "Chaîne solaire {0} perdue" } },
+        { "ev_string_on",    new[] { "Solar string {0} back",            "Chaîne solaire {0} rétablie" } },
 
         // ---- simulator state codes shown to the reader ------------------------
         { "state_STOWED",    new[] { "STOWED",                           "REPLIÉ" } },

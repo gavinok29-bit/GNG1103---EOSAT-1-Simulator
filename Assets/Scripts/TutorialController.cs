@@ -564,6 +564,7 @@ public partial class TutorialController : MonoBehaviour   // the step texts are 
                    Row("Déplacer un panneau", "Viser le panneau + maintenir la gâchette") +
                    Row("Panneaux à leur place", "Maintenir X") +
                    Row("Centre de contrôle", "Viser le bouton du satellite + gâchette / A") +
+                   Row("Commandes vocales", "Dites « ordinateur », puis p. ex. « plus vite » (« aide »)") +
                    Row("Menu pause", "Bouton menu (manette gauche)");
         return "<size=130%><b>CONTROLS: VR HEADSET</b></size>\n\n" +
                Row("Look around", "Turn your head") +
@@ -582,6 +583,7 @@ public partial class TutorialController : MonoBehaviour   // the step texts are 
                Row("Move a panel", "Point at it + hold the trigger") +
                Row("Panels back to their places", "Hold X") +
                Row("Mission control room", "Aim at the satellite's button + trigger / A") +
+               Row("Voice commands", "Say \"computer\", then e.g. \"speed up\" (\"help\" lists them)") +
                Row("Pause menu", "Menu button (left controller)");
     }
 

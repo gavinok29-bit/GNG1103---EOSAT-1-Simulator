@@ -56,7 +56,7 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
     readonly Dictionary<Page, GameObject> pages = new Dictionary<Page, GameObject>();
     readonly List<Material> materials = new List<Material>();
     TextMeshPro mainTitle, mainNote, mainHint, settingsTitle, settingsNote, settingsHint, keysText;
-    MenuButton bResume, bSettings, bKeys, bMainMenu, bTutorial, bLanguage, bInfo, bColour, bSettingsBack, bKeysMode, bKeysBack;
+    MenuButton bResume, bSettings, bKeys, bMainMenu, bTutorial, bLanguage, bInfo, bPower, bColour, bVoice, bSettingsBack, bKeysMode, bKeysBack;
 
     bool open, wasPaused, playbackWasEnabled, keysShowVr, leaving;
     Page page;
@@ -188,7 +188,9 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
             case "tutorial": StartTutorial(); break;
             case "language": Loc.Toggle(); break;          // Refresh runs from Loc.Changed
             case "info": InfoSettings.Toggle(); Refresh(); break;
+            case "power": PowerSettings.Toggle(); Refresh(); break;
             case "colour": ColourSettings.Toggle(); Refresh(); break;
+            case "voice": VoiceSettings.Toggle(); Refresh(); break;
             case "keysmode": keysShowVr = !keysShowVr; Refresh(); break;
         }
     }
@@ -243,7 +245,10 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         SetLabel(bTutorial, Loc.T("menu_tutorial"));
         SetLabel(bLanguage, Loc.T("menu_language"));
         SetLabel(bInfo, Loc.T(InfoSettings.Advanced ? "pause_info_adv" : "pause_info_std"));
+        SetLabel(bPower, Loc.T(PowerSettings.Enabled ? "pause_power_on" : "pause_power_off"));
         SetLabel(bColour, Loc.T(ColourSettings.ColourBlind ? "pause_colour_cb" : "pause_colour_std"));
+        SetLabel(bVoice, !VoiceSettings.Supported ? Loc.T("pause_voice_na")
+                         : Loc.T(VoiceSettings.Enabled ? "pause_voice_on" : "pause_voice_off"));
         SetLabel(bSettingsBack, Loc.T("menu_back"));
 
         Set(keysText, keysShowVr ? TutorialController.PageVr(fr) : TutorialController.PageKeyboard(fr));
@@ -338,17 +343,19 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         mainHint.color = new Color(0.6f, 0.75f, 0.9f);
 
         // ---- settings page ----
-        p = NewPage(Page.Settings, new Vector2(1.2f, 1.36f));
-        settingsTitle = Text(p, "Title", new Vector3(0f, 0.53f, -0.01f), new Vector2(1.0f, 0.18f), 2.2f, TextAlignmentOptions.Center);
+        p = NewPage(Page.Settings, new Vector2(1.2f, 1.725f));
+        settingsTitle = Text(p, "Title", new Vector3(0f, 0.7125f, -0.01f), new Vector2(1.0f, 0.18f), 2.2f, TextAlignmentOptions.Center);
         settingsTitle.color = titleColor; settingsTitle.fontStyle = FontStyles.Bold;
-        bTutorial = Button(p, "tutorial", new Vector3(0f, 0.36f, 0f), BtnW);
-        settingsNote = Text(p, "Tutorial Note", new Vector3(0f, 0.245f, -0.01f), new Vector2(1.0f, 0.06f), 0.6f, TextAlignmentOptions.Center);
+        bTutorial = Button(p, "tutorial", new Vector3(0f, 0.5425f, 0f), BtnW);
+        settingsNote = Text(p, "Tutorial Note", new Vector3(0f, 0.4275f, -0.01f), new Vector2(1.0f, 0.06f), 0.6f, TextAlignmentOptions.Center);
         settingsNote.color = new Color(0.6f, 0.75f, 0.9f);
-        bLanguage = Button(p, "language", new Vector3(0f, 0.12f, 0f), BtnW);
-        bInfo = Button(p, "info", new Vector3(0f, -0.045f, 0f), BtnW);
-        bColour = Button(p, "colour", new Vector3(0f, -0.21f, 0f), BtnW);
-        bSettingsBack = Button(p, "back", new Vector3(0f, -0.395f, 0f), BtnW);
-        settingsHint = Text(p, "Hint", new Vector3(0f, -0.57f, -0.01f), new Vector2(1.1f, 0.07f), 0.5f, TextAlignmentOptions.Center);
+        bLanguage = Button(p, "language", new Vector3(0f, 0.3025f, 0f), BtnW);
+        bInfo = Button(p, "info", new Vector3(0f, 0.1375f, 0f), BtnW);
+        bPower = Button(p, "power", new Vector3(0f, -0.0275f, 0f), BtnW);
+        bColour = Button(p, "colour", new Vector3(0f, -0.1925f, 0f), BtnW);
+        bVoice = Button(p, "voice", new Vector3(0f, -0.3575f, 0f), BtnW);
+        bSettingsBack = Button(p, "back", new Vector3(0f, -0.5425f, 0f), BtnW);
+        settingsHint = Text(p, "Hint", new Vector3(0f, -0.7525f, -0.01f), new Vector2(1.1f, 0.07f), 0.5f, TextAlignmentOptions.Center);
         settingsHint.color = new Color(0.6f, 0.75f, 0.9f);
 
         // ---- keybinds page ----

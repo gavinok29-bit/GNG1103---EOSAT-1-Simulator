@@ -134,29 +134,30 @@ public class RecordingPicker : MonoBehaviour, IMenuHandler
 
     void Build()
     {
-        Vector2 size = new Vector2(3.4f, 2.45f);
-        float cy = 1.33f;
+        // kept above ~0.45 m: lower down, the intro screen's pedestal hides it
+        Vector2 size = new Vector2(3.4f, 2.25f);
+        float cy = 1.6f;
         if (LeanSkin.Available)
             LeanSkin.Card(transform, "Card", new Vector3(0f, cy, 0.03f), size, CardColor, FrameColor, 0.08f, true, SortCard, true);
         else
             Quad(transform, "Card", new Vector3(0f, cy, 0.03f), size, Unlit(CardColor));
 
-        title = Text(transform, "Title", new Vector3(0f, 2.37f, -0.01f), new Vector2(3.0f, 0.2f), 2.4f, TextAlignmentOptions.Center);
+        title = Text(transform, "Title", new Vector3(0f, 2.55f, -0.01f), new Vector2(3.0f, 0.18f), 2.4f, TextAlignmentOptions.Center);
         title.color = TitleColor; title.fontStyle = FontStyles.Bold;
-        hint = Text(transform, "Hint", new Vector3(0f, 2.19f, -0.01f), new Vector2(3.1f, 0.1f), 0.8f, TextAlignmentOptions.Center);
+        hint = Text(transform, "Hint", new Vector3(0f, 2.4f, -0.01f), new Vector2(3.1f, 0.09f), 0.8f, TextAlignmentOptions.Center);
         hint.color = DimColor;
 
         for (int i = 0; i < PerPage; i++)
         {
-            float y = 1.96f - i * 0.34f;
-            rows[i] = Button("rec_" + i, new Vector3(0f, y, 0f), new Vector2(3.1f, 0.3f), new Vector2(3.0f, 0.13f), 0.065f);
-            rowEvents[i] = Text(rows[i].transform, "Events", new Vector3(0f, -0.07f, -0.035f), new Vector2(3.0f, 0.1f), 0.9f,
+            float y = 2.18f - i * 0.3f;
+            rows[i] = Button("rec_" + i, new Vector3(0f, y, 0f), new Vector2(3.1f, 0.27f), new Vector2(3.0f, 0.12f), 0.06f);
+            rowEvents[i] = Text(rows[i].transform, "Events", new Vector3(0f, -0.065f, -0.035f), new Vector2(3.0f, 0.09f), 0.9f,
                                 TextAlignmentOptions.Center);
             rowEvents[i].color = new Color(1f, 0.85f, 0.4f);
             rowEvents[i].textWrappingMode = TextWrappingModes.NoWrap;
         }
 
-        float by = 0.24f;
+        float by = 0.69f;                                    // inside the card's bottom edge (0.475)
         bPrev = Button("rec_prev", new Vector3(-1.42f, by, 0f), new Vector2(0.38f, 0.22f), new Vector2(0.3f, 0.16f), 0f);
         bFolder = Button("rec_folder", new Vector3(-0.62f, by, 0f), new Vector2(1.1f, 0.22f), new Vector2(1.0f, 0.15f), 0f);
         pageText = Text(transform, "Page", new Vector3(0.12f, by, -0.01f), new Vector2(0.35f, 0.14f), 1.2f, TextAlignmentOptions.Center);

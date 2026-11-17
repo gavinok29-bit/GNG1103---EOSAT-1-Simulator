@@ -79,7 +79,7 @@ public static class Palette
     public static Color Eclipse { get { return CB ? OIBlue : new Color(0.30f, 0.55f, 1.00f, 1f); } }
     public static Color MapStation { get { return CB ? OISky : new Color(0.30f, 0.65f, 1.00f, 1f); } }
 
-    // info panel accents: position, events, timing, map
+    // info panel accents: position, events, timing, map, power
     public static Color PanelAccent(int i, Color standard)
     {
         if (!CB) return standard;
@@ -88,6 +88,7 @@ public static class Palette
             case 0: return OISky;
             case 1: return OIYellow;
             case 2: return OIGreen;
+            case 4: return OIVermillion;
             default: return OIPurple;
         }
     }

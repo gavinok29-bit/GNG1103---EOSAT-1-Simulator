@@ -266,6 +266,13 @@ public class VRViewRig : MonoBehaviour
 
     /// <summary>Back to the home position: the starting angle and distance of the camera you are in,
     /// looking straight ahead, with the eye back on the camera point.</summary>
+    /// <summary>One zoom step (voice "zoom in / out"): factor below 1 = closer.</summary>
+    public void ZoomBy(float factor)
+    {
+        if (view == View.Orbit) orbitDistance = Mathf.Clamp(orbitDistance * factor, minDistance, maxDistance);
+        else if (view != View.Onboard) fixedDistance = Mathf.Clamp(fixedDistance * factor, minDistance, maxDistance);
+    }
+
     public void GoHome()
     {
         orbitRotation = Quaternion.Euler(homePitch, homeYaw, 0f);
