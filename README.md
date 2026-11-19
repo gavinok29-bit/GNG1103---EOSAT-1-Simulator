@@ -1,6 +1,7 @@
 # GNG1103
 
 A Unity VR project for GNG 1103 (University of Ottawa).
+By: Gavin Okumura, Justin Sung, Anna Seibel, Olivia Kalombo
 
 ## Requirements
 
