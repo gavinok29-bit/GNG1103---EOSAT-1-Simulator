@@ -259,6 +259,9 @@ public class CsvPlayback : MonoBehaviour
     void OnGUI()
     {
         if (frames.Count < 2) return;
+        // same font as the rest of the project (the TextMesh Pro default, Conthrax)
+        TMPro.TMP_FontAsset fa = TMPro.TMP_Settings.defaultFontAsset;
+        if (fa != null && fa.sourceFontFile != null) GUI.skin.font = fa.sourceFontFile;
 
         Vector3 toEarth = (earth.position - satellite.position).normalized;
         // Body +Z (imager) is the model's local +Y after the axis swap.
