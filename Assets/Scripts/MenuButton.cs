@@ -7,10 +7,11 @@ using UnityEngine.UI;
 //  A collider and a text label; MenuPointer (controller laser or mouse) hovers and clicks it,
 //  and the click goes to its handler (or MainMenu.OnButton(id)).
 //
-//  Look: drawn with the Lean GUI theme (UiTheme / LeanSkin): a rounded panel with an outline
-//  replaces the box, hovering brightens it and pops it up slightly (LeanTransition), and a
-//  click plays Lean GUI's click sound (the back sound for BACK / MAIN MENU). Without the
-//  theme asset it falls back to tinting the box as before.
+//  Look: drawn with the Layer Lab GUI-BasicButtonPack (UiTheme / LeanSkin): the pack's square
+//  button in the colour closest to baseColor replaces the box; hovering swaps it to the pack
+//  colour closest to hoverColor and pops it up slightly (LeanTransition), and a click plays
+//  Lean GUI's click sound (the back sound for BACK / MAIN MENU). Without the pack it uses the
+//  Lean GUI rounded card, and without the theme asset it tints the box as before.
 // =====================================================================================
 
 /// <summary>Anything that reacts to its MenuButtons (MainMenu, PauseMenu, MissionControl).</summary>
@@ -30,7 +31,7 @@ public class MenuButton : MonoBehaviour
     public bool useLeanSkin = true;
     [System.NonSerialized] public IMenuHandler handler;   // set by code-built menus; null = MainMenu
 
-    bool hovered, shownHover, skinned;
+    bool hovered, shownHover, skinned, packed;   // packed: drawn with the GUI-BasicButtonPack sprites
     float press;                              // 0..1 click animation
     Vector3 restPos;
     MaterialPropertyBlock block;
@@ -62,8 +63,18 @@ public class MenuButton : MonoBehaviour
         Vector2 size = new Vector2(Mathf.Abs(s.x), Mathf.Abs(s.y));
         float corner = Mathf.Min(size.x, size.y) * 0.18f;
         int order = label != null ? label.sortingOrder - 1 : -1;   // just under its own label
-        fill = LeanSkin.Card(transform, "Lean Button", front, size, baseColor, Outline(baseColor), corner, true, order);
-        outline = LeanSkin.OutlineOf(fill);
+        if (LeanSkin.PackButtons)
+        {
+            // GUI-BasicButtonPack: the sprite closest to this button's colour (and to its hover colour while pointed at)
+            fill = LeanSkin.ButtonCard(transform, "Pack Button", front, size, baseColor, order);
+            outline = null;
+            packed = true;
+        }
+        else
+        {
+            fill = LeanSkin.Card(transform, "Lean Button", front, size, baseColor, Outline(baseColor), corner, true, order);
+            outline = LeanSkin.OutlineOf(fill);
+        }
         skin = fill.transform.parent;
         body.enabled = false;
         skinned = true;
@@ -93,6 +104,15 @@ public class MenuButton : MonoBehaviour
     void ApplyColor(Color c, bool instant)
     {
         shownHover = hovered;
+        if (packed)
+        {
+            // swap to the pack sprite nearest the new colour; the sprite carries the colour itself
+            Sprite s = LeanSkin.ButtonSprite(c);
+            if (s != null) fill.sprite = s;
+            fill.color = new Color(1f, 1f, 1f, c.a);
+            if (!instant) LeanSkin.PopScaled(skin, Vector3.one / LeanSkin.PixelsPerMetre, hovered ? 1.05f : 1f);
+            return;
+        }
         if (skinned)
         {
             if (instant) { fill.color = c; if (outline != null) outline.color = Outline(c); return; }

@@ -4,6 +4,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 using TrackedPoseDriver = UnityEngine.InputSystem.XR.TrackedPoseDriver;
 
 // =====================================================================================
@@ -453,6 +454,7 @@ public class MissionControl : MonoBehaviour, IMenuHandler
         }
         BuildMirror();
         RefreshText();
+        AddBubbles();
         SetStatus(Loc.T("mc_loading"));
 
         simScene = SceneManager.GetSceneByName(LaunchSettings.SimulatorScene);
@@ -695,6 +697,10 @@ public class MissionControl : MonoBehaviour, IMenuHandler
             Camera c = panelCams[i];
             var rt = panels.GetPanelRect(i);
             if (c == null || rt == null) continue;
+            // The power monitor with POWER DATA off: film nothing (a plain dark screen behind the note),
+            // not whatever panel happens to sit where the hidden power panel is.
+            int mask = i == 4 && !PowerFeed.Active ? 0 : 1 << OverlayLayer;
+            if (c.cullingMask != mask) c.cullingMask = mask;
             Transform t = rt.transform;
             c.transform.SetPositionAndRotation(t.position - t.forward * 3f, t.rotation);
             Vector2 size = Vector2.Scale(rt.rect.size, new Vector2(t.lossyScale.x, t.lossyScale.y));
@@ -801,8 +807,107 @@ public class MissionControl : MonoBehaviour, IMenuHandler
                     case "Label powergraph": t.text = Loc.T(PowerFeed.ShowGraph ? "mc_graph_hide" : "mc_graph_show"); break;
                 }
             }
+        UpdateBubbles();
     }
 
     void SetStatus(string s) { Set(statusText, s); }
     static void Set(TextMeshPro t, string s) { if (t != null) t.text = s; }
+
+    // ---- label bubbles --------------------------------------------------------------
+    //
+    // A small "bubble" behind the room's labels: the title, the big screen's camera label, VIEW FROM ORBIT,
+    // POWER and the camera-pick hint, in the sci-fi pack's bracket frame (Button-1; a Lean GUI pill if it's
+    // missing); and a small sci-fi panel behind the power monitor's "power data is off" note. Each is a child of its text, so it moves and hides with
+    // it, and is resized to the text whenever the text changes (RefreshText).
+
+    class Bubble
+    {
+        public TextMeshPro text;
+        public RectTransform card;
+        public bool sciFi;
+        public string lastText;
+    }
+
+    readonly List<Bubble> bubbles = new List<Bubble>();
+    static readonly Color BubbleFill = new Color(0.03f, 0.06f, 0.11f, 0.85f);
+    static readonly Color BubbleEdge = new Color(0.30f, 0.85f, 1.00f, 0.90f);
+    static readonly Color PowerNoteFill = new Color(0.03f, 0.06f, 0.11f, 0.95f);
+    static readonly Color PowerNoteEdge = new Color(1.00f, 0.55f, 0.25f, 0.95f);   // the power panel's colour
+    const float BubblePadX = 0.09f, BubblePadY = 0.04f;           // room for the frame's corner brackets
+
+    void AddBubbles()
+    {
+        if (!LeanSkin.Available) return;
+        foreach (TextMeshPro t in new[] { title, mainLabel, windowLabel, powerTitle, pickHint }) AddBubble(t, false);
+        AddBubble(powerOffText, true);
+        UpdateBubbles();
+    }
+
+    void AddBubble(TextMeshPro t, bool sciFi)
+    {
+        if (t == null) return;
+        bubbles.Add(new Bubble { text = t, sciFi = sciFi });   // the card is made by UpdateBubbles once there is text
+    }
+
+    RectTransform MakeBubbleCard(TextMeshPro t, bool sciFi, Vector2 size)
+    {
+        float scale = Mathf.Max(1e-4f, Mathf.Abs(t.transform.localScale.x));
+        if (!sciFi && LeanSkin.LabelFrames)
+        {
+            // the sci-fi pack's bracket frame (Button-1) around a dark fill
+            RectTransform lc = LeanSkin.LabelCard(t.transform, t.name + " Bubble", Vector3.zero, size,
+                                                  BubbleFill, BubbleEdge, t.sortingOrder - 1);
+            lc.localScale = Vector3.one / (LeanSkin.PixelsPerMetre * scale);
+            return lc;
+        }
+        Image fill = LeanSkin.Card(t.transform, t.name + " Bubble", Vector3.zero, size,
+                                   sciFi ? PowerNoteFill : BubbleFill, sciFi ? PowerNoteEdge : BubbleEdge,
+                                   size.y * 0.5f, !sciFi, t.sortingOrder - 1, false, sciFi);   // pill: corners half its height
+        if (fill == null) return null;
+        var card = (RectTransform)fill.transform.parent;
+        card.localScale = Vector3.one / (LeanSkin.PixelsPerMetre * scale);   // metres, whatever the text's scale
+        return card;
+    }
+
+    // The text's own extent (metres, in its parent's units) plus a margin.
+    static Vector2 BubbleSize(TextMeshPro t, bool sciFi)
+    {
+        t.ForceMeshUpdate();
+        Bounds b = t.textBounds;
+        float s = Mathf.Abs(t.transform.localScale.x);
+        if (string.IsNullOrEmpty(t.text) || b.size.x <= 1e-4f) return Vector2.zero;
+        float px = sciFi ? BubblePadX * 1.5f : BubblePadX, py = sciFi ? BubblePadY * 2f : BubblePadY;
+        return new Vector2(b.size.x * s + 2f * px, b.size.y * s + 2f * py);
+    }
+
+    void UpdateBubbles()
+    {
+        foreach (Bubble bb in bubbles)
+        {
+            if (bb.text == null || !bb.text.gameObject.activeInHierarchy) continue;   // hidden texts keep their bubble as is
+            if (bb.card != null && bb.text.text == bb.lastText && bb.card.gameObject.activeSelf) continue;
+            bb.lastText = bb.text.text;
+            Vector2 size = BubbleSize(bb.text, bb.sciFi);
+            bool show = size.x > 0f;
+            if (!show) { if (bb.card != null) bb.card.gameObject.SetActive(false); continue; }
+            if (bb.card == null)
+            {
+                bb.card = MakeBubbleCard(bb.text, bb.sciFi, size);
+                if (bb.card == null) continue;
+            }
+            else if (bb.sciFi)
+            {
+                // the sci-fi frame is laid out for its size when made: make it again for new text
+                Destroy(bb.card.gameObject);
+                bb.card = MakeBubbleCard(bb.text, true, size);
+                if (bb.card == null) continue;
+            }
+            if (!bb.card.gameObject.activeSelf) bb.card.gameObject.SetActive(true);
+            float scale = Mathf.Max(1e-4f, Mathf.Abs(bb.text.transform.localScale.x));
+            Bounds b = bb.text.textBounds;
+            if (!bb.sciFi) bb.card.sizeDelta = size * LeanSkin.PixelsPerMetre;
+            // centred on the text, just behind it (the text faces -Z)
+            bb.card.localPosition = new Vector3(b.center.x, b.center.y, 0.006f / scale);
+        }
+    }
 }

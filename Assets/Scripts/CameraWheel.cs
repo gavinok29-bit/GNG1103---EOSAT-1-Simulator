@@ -284,7 +284,15 @@ public class CameraWheel : MonoBehaviour
             bool current = v == rig.CurrentView;
             bool hi = i == highlighted;
             if (wedges[i] != null) wedges[i].color = hi ? WedgeHighlight : WedgeColor;
-            if (wheel.gameObject.activeInHierarchy)
+            if (LeanSkin.PackButtons)
+            {
+                // GUI-BasicButtonPack: swap to the button colour nearest the highlight / normal colour
+                Sprite s = LeanSkin.ButtonSprite(hi ? tileHighlight : tileColor);
+                if (s != null) tiles[i].sprite = s;
+                if (wheel.gameObject.activeInHierarchy) LeanSkin.Pop(tiles[i].transform, hi ? 1.08f : 1f, 0.15f);
+                else tiles[i].transform.localScale = Vector3.one;
+            }
+            else if (wheel.gameObject.activeInHierarchy)
             {
                 LeanSkin.Fade(tiles[i], hi ? tileHighlight : tileColor, 0.1f);   // LeanTransition
                 LeanSkin.Fade(tileOutlines[i], OutlineColor(hi), 0.1f);
@@ -395,9 +403,18 @@ public class CameraWheel : MonoBehaviour
             float a = i * step * Mathf.Deg2Rad;                                 // 0 = top, clockwise
             Vector2 pos = new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * radius;
             tiles[i] = NewImage(wheel, "Tile " + i, pos, tileSize, tileColor);
-            LeanSkin.MakeRounded(tiles[i], 18f);                          // Lean GUI look
-            tileOutlines[i] = LeanSkin.Decorate(tiles[i], OutlineColor(false), 18f);
-            LeanSkin.Backing(tiles[i].rectTransform, tileColor, tileSize, 9f);   // stays sharp while tumbling
+            if (LeanSkin.PackButtons)
+            {
+                LeanSkin.MakeButton(tiles[i], tileColor, tileSize.y);     // GUI-BasicButtonPack button
+                // stays sharp while tumbling; inset so it hides behind the button's rounded ends
+                LeanSkin.Backing(tiles[i].rectTransform, tileColor, tileSize, tileSize.y * 0.3f);
+            }
+            else
+            {
+                LeanSkin.MakeRounded(tiles[i], 18f);                      // Lean GUI look
+                tileOutlines[i] = LeanSkin.Decorate(tiles[i], OutlineColor(false), 18f);
+                LeanSkin.Backing(tiles[i].rectTransform, tileColor, tileSize, 9f);   // stays sharp while tumbling
+            }
             // well inside the rounded corners, so even long names (ONBOARD CAMERA) stay in the tile
             labels[i] = NewText(tiles[i].transform, "Label", Vector2.zero, tileSize - new Vector2(36f, 18f), 22f, TextAlignmentOptions.Center);
             labels[i].lineSpacing = -4f;

@@ -223,7 +223,7 @@ public partial class TutorialController : MonoBehaviour   // the step texts are 
         Quad("Screenshot", new Vector3(0f, 0.5f, 0f), new Vector2(w, h), screenMat);
         if (LeanSkin.Available)   // Lean GUI look: rounded frame and caption card
             LeanSkin.Card(ui, "Frame", new Vector3(0f, 0.5f, 0.01f), new Vector2(w + 0.08f, h + 0.08f),
-                          new Color(0.03f, 0.06f, 0.11f, 1f), new Color(0.35f, 0.75f, 1f), 0.05f, true, 19);
+                          new Color(0.03f, 0.06f, 0.11f, 1f), new Color(0.35f, 0.75f, 1f), 0.05f, true, 19, false, false);   // keeps the rounded look
         else
             Quad("Frame", new Vector3(0f, 0.5f, 0.01f), new Vector2(w + 0.06f, h + 0.06f), Unlit(new Color(0.35f, 0.75f, 1f)));
 
@@ -236,7 +236,7 @@ public partial class TutorialController : MonoBehaviour   // the step texts are 
         // caption under the screen
         float ch = 1.0f, cy = 0.5f - h / 2f - 0.08f - ch / 2f;
         if (LeanSkin.Available)
-            LeanSkin.Card(ui, "Caption Card", new Vector3(0f, cy, 0f), new Vector2(w, ch), new Color(0.03f, 0.06f, 0.11f, 0.97f), highlightColor, 0.05f, true, 19);
+            LeanSkin.Card(ui, "Caption Card", new Vector3(0f, cy, 0f), new Vector2(w, ch), new Color(0.03f, 0.06f, 0.11f, 0.97f), highlightColor, 0.05f, true, 19, false, false);   // keeps the rounded look
         else
         {
             Quad("Caption Card", new Vector3(0f, cy, 0f), new Vector2(w, ch), Unlit(new Color(0.03f, 0.06f, 0.11f)));

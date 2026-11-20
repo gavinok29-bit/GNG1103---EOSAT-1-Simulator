@@ -24,3 +24,61 @@ MonoBehaviour:
   panelColor: {r: 0.03, g: 0.06, b: 0.11, a: 0.92}
   outlineColor: {r: 0.3, g: 0.7, b: 1, a: 0.9}
   shadowColor: {r: 0, g: 0, b: 0, a: 0.55}
+  sciFiFrame: {fileID: 21300000, guid: 449bcfa4d37dda24189c67fe14ea38af, type: 3}
+  sciFiCutFrame: {fileID: 21300000, guid: 5fdac806741e457fa125dd2a0fc38ce4, type: 3}
+  sciFiCutFill: {fileID: 21300000, guid: ee0ff76fde1d44d9b33bc89187965642, type: 3}
+  labelFrame: {fileID: 21300000, guid: 8a7032256e1962c4499072d0ee01ac8b, type: 3}
+  useSciFiPanels: 1
+  buttons:
+  - name: Black
+    sprite: {fileID: 21300000, guid: 6dbd20858c4ee4058aeef4ec2604c85a, type: 3}
+    color: {r: 0.11, g: 0.12, b: 0.17, a: 1}
+  - name: Navy
+    sprite: {fileID: 21300000, guid: c573b79e4ca824d5db99574798dde2b4, type: 3}
+    color: {r: 0.21, g: 0.3, b: 0.66, a: 1}
+  - name: Blue
+    sprite: {fileID: 21300000, guid: a39937f51b5434c57b1f52f9d9837539, type: 3}
+    color: {r: 0.27, g: 0.39, b: 1, a: 1}
+  - name: Sky
+    sprite: {fileID: 21300000, guid: fa629bc54b4e04d1181001dce9cecaaa, type: 3}
+    color: {r: 0.05, g: 0.77, b: 0.97, a: 1}
+  - name: Teal
+    sprite: {fileID: 21300000, guid: 682349727cd384e9a98d641d884816b7, type: 3}
+    color: {r: 0.01, g: 0.87, b: 0.71, a: 1}
+  - name: Green
+    sprite: {fileID: 21300000, guid: 8e7509fb1e66f4ab0a6d477d5d810035, type: 3}
+    color: {r: 0.19, g: 0.93, b: 0.17, a: 1}
+  - name: Yellow
+    sprite: {fileID: 21300000, guid: 6de151e8da4354cde90bf5da4ed675b5, type: 3}
+    color: {r: 1, g: 0.85, b: 0.14, a: 1}
+  - name: Orange
+    sprite: {fileID: 21300000, guid: 2f4c6de3263a6430883750f841d108b1, type: 3}
+    color: {r: 1, g: 0.5, b: 0.14, a: 1}
+  - name: Red
+    sprite: {fileID: 21300000, guid: 2040b8017022c467eb49ad24ffc4907a, type: 3}
+    color: {r: 1, g: 0.28, b: 0.29, a: 1}
+  - name: Rose
+    sprite: {fileID: 21300000, guid: 6fbe31118ba674f93a8e10cb2b24b972, type: 3}
+    color: {r: 1, g: 0.35, b: 0.61, a: 1}
+  - name: Pink
+    sprite: {fileID: 21300000, guid: 6d8c5fa8573e049c0a09f20090c35245, type: 3}
+    color: {r: 1, g: 0.36, b: 0.89, a: 1}
+  - name: Plum
+    sprite: {fileID: 21300000, guid: 30749c10abc0d4c58a7d0a39b95ff541, type: 3}
+    color: {r: 0.77, g: 0.27, b: 1, a: 1}
+  - name: Purple
+    sprite: {fileID: 21300000, guid: 5d2066d7786a94b6786234e59d48aed5, type: 3}
+    color: {r: 0.53, g: 0.27, b: 1, a: 1}
+  - name: DarkGray
+    sprite: {fileID: 21300000, guid: acbe968919593497e8fcae770e34eb46, type: 3}
+    color: {r: 0.32, g: 0.31, b: 0.31, a: 1}
+  - name: Gray
+    sprite: {fileID: 21300000, guid: c6d07805f77e649acb9af1919fc2a94e, type: 3}
+    color: {r: 0.35, g: 0.35, b: 0.46, a: 1}
+  - name: LightGray
+    sprite: {fileID: 21300000, guid: ffe7268183fc54b5f8c9b756a92e843c, type: 3}
+    color: {r: 0.56, g: 0.56, b: 0.56, a: 1}
+  - name: OffWhite
+    sprite: {fileID: 21300000, guid: 0bf48cbb32e1f4d2bbc1a43e1b8de247, type: 3}
+    color: {r: 0.94, g: 0.94, b: 0.94, a: 1}
+  useButtonPack: 1

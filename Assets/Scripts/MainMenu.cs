@@ -133,11 +133,51 @@ public class MainMenu : MonoBehaviour
     void SkinConsole()
     {
         if (!LeanSkin.Available) return;
+        Color fill = new Color(0.03f, 0.06f, 0.11f, 0.94f), edge = new Color(0.3f, 0.85f, 1f, 0.95f);
         foreach (Renderer r in GetComponentsInChildren<Renderer>(true))
         {
-            if (r.name == "Backplate") LeanSkin.ReplaceBackplate(r, new Color(0.03f, 0.06f, 0.11f, 0.94f), new Color(0.3f, 0.85f, 1f, 0.95f), 0.09f);
+            if (r.name == "Backplate")
+            {
+                bool console = hint != null && r.transform.parent == hint.transform.parent;
+                if (console && LeanSkin.SciFi)
+                    LeanSkin.ReplaceBackplate(r, fill, edge, 0.09f, ConsoleArea(r));   // sci-fi panel big enough for everything on it
+                else
+                    LeanSkin.ReplaceBackplate(r, fill, edge, 0.09f, console);         // the tutorial page keeps the rounded box
+            }
             else if (r.name == "Glow Strip") r.enabled = false;           // the outline glows instead
         }
+    }
+
+    // The main console's panel: the backplate grown to take in every button on it (the "+" sticks out on
+    // the left), the controls hint above the buttons and the recording line below them, with a margin.
+    Rect ConsoleArea(Renderer backplate)
+    {
+        const float margin = 0.1f;
+        Transform panel = backplate.transform.parent;
+        Rect a = LeanSkin.BackplateArea(backplate);
+        float xMin = a.xMin, xMax = a.xMax, yMin = a.yMin, yMax = a.yMax;
+        foreach (MenuButton b in panel.GetComponentsInChildren<MenuButton>(true))
+        {
+            if (b.transform.parent != panel) continue;
+            BoxCollider col = b.GetComponent<BoxCollider>();
+            if (col == null) continue;
+            Vector3 c = b.transform.localPosition + Vector3.Scale(b.transform.localScale, col.center);
+            Vector3 ext = Vector3.Scale(b.transform.localScale, col.size) * 0.5f;
+            xMin = Mathf.Min(xMin, c.x - ext.x - margin); xMax = Mathf.Max(xMax, c.x + ext.x + margin);
+            yMin = Mathf.Min(yMin, c.y - ext.y - margin); yMax = Mathf.Max(yMax, c.y + ext.y + margin);
+        }
+        foreach (TextMeshPro t in new[] { hint, sourceInfo })
+        {
+            if (t == null || t.transform.parent != panel) continue;
+            float y = t.transform.localPosition.y, h = t.rectTransform.sizeDelta.y * 0.5f;
+            yMin = Mathf.Min(yMin, y - h - margin * 0.5f); yMax = Mathf.Max(yMax, y + h + margin * 0.5f);
+        }
+        // a symmetric panel, and the one-line texts kept inside it (they shrink to fit their width)
+        float half = Mathf.Max(Mathf.Abs(xMin), Mathf.Abs(xMax));
+        foreach (TextMeshPro t in new[] { hint, sourceInfo })
+            if (t != null && t.transform.parent == panel)
+                t.rectTransform.sizeDelta = new Vector2(Mathf.Min(t.rectTransform.sizeDelta.x, 2f * half - 2f * margin), t.rectTransform.sizeDelta.y);
+        return new Rect(-half, yMin, 2f * half, yMax - yMin);
     }
 
     void Update()

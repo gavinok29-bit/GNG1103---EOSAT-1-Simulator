@@ -281,14 +281,18 @@ public class SatelliteInfoPanel : MonoBehaviour
         mapPanel.onboardYaw = 0f; mapPanel.onboardPitch = onboardMapPitch;
         map = mapPanel.root.gameObject.AddComponent<GroundTrackMap>();
         map.link = link;
-        map.Build((RectTransform)mapPanel.root, 92f, 96f, 22f);   // header / three-line key / sides
+        // header / three-line key / sides, all moved in past the sci-fi frame's inner line
+        Vector4 mi = Insets(mapPanelPixels, true);     // the cut-corner panel
+        map.Build((RectTransform)mapPanel.root, 92f + Mathf.Max(0f, mi.z - 24f), 96f + mi.w, Mathf.Max(22f, mi.x + 10f), mi.w);
         mapPanel.body = map.InfoLine;
 
         // 5th panel (POWER DATA only): power, with its history graph along the bottom
         powerPanel = BuildPanel("Power", "panel_power", powerAccent, powerPanelPixels, Vector3.zero, 0f, PowerFeed.Readout);
         powerPanel.index = 4;
         graph = powerPanel.root.gameObject.AddComponent<PowerGraph>();
-        graph.Build((RectTransform)powerPanel.root, (RectTransform)powerPanel.text.transform, powerGraphPixels, 26f);
+        Vector4 pi = Insets(powerPanelPixels);
+        graph.Build((RectTransform)powerPanel.root, (RectTransform)powerPanel.text.transform, powerGraphPixels,
+                    Mathf.Max(26f, Mathf.Max(pi.x, pi.w) + 12f));
 
         allPanels = new[] { posPanel, evPanel, timePanel, mapPanel, powerPanel };
         foreach (Panel p in allPanels)
@@ -346,10 +350,20 @@ public class SatelliteInfoPanel : MonoBehaviour
         Stretch((RectTransform)bg.transform, 0f);
         var bgImage = bg.AddComponent<Image>();
         bgImage.color = background;
-        // Lean GUI look: rounded panel, soft shadow, outline in the panel's colour
-        LeanSkin.MakeRounded(bgImage, 22f);
         Color edge = accent; edge.a = 0.85f;
-        p.outline = LeanSkin.Decorate(bgImage, edge, 22f);
+        bool sciFi = LeanSkin.SciFi;
+        bool cut = titleKey == "panel_map" && LeanSkin.SciFiCut;   // GROUND TRACK: the cut-corner panel
+        if (sciFi)
+        {
+            // SCI FI UI Elements look: dark fill inside the frame, frame in the panel's colour (refreshed in Refresh)
+            p.outline = cut ? LeanSkin.SciFiCutPanel(bgImage, edge) : LeanSkin.SciFiPanel(bgImage, edge);
+        }
+        else
+        {
+            // Lean GUI look: rounded panel, soft shadow, outline in the panel's colour
+            LeanSkin.MakeRounded(bgImage, 22f);
+            p.outline = LeanSkin.Decorate(bgImage, edge, 22f);
+        }
 
         // coloured strip along the top so each panel is recognisable at a glance
         var bar = new GameObject("Accent", typeof(RectTransform));
@@ -370,23 +384,37 @@ public class SatelliteInfoPanel : MonoBehaviour
             barImage.type = Image.Type.Sliced;
             barImage.pixelsPerUnitMultiplier = 52f / 4f;
         }
+        if (sciFi) barImage.enabled = false;              // the frame's header tab marks the panel instead
 
         var textGo = new GameObject("Text", typeof(RectTransform));
         textGo.transform.SetParent(canvasGo.transform, false);
         Stretch((RectTransform)textGo.transform, 26f);
         ((RectTransform)textGo.transform).offsetMax = new Vector2(-26f, -30f);   // below the strip
+        if (sciFi)
+        {
+            Vector4 ins = Insets(pixels, cut);             // inside the frame's inner line
+            ((RectTransform)textGo.transform).offsetMin = new Vector2(ins.x + 18f, ins.w + 14f);
+            ((RectTransform)textGo.transform).offsetMax = new Vector2(-(ins.y + 18f), -(ins.z + 8f));
+        }
         p.text = textGo.AddComponent<TextMeshProUGUI>();
         p.text.color = textColor;
         p.text.alignment = TextAlignmentOptions.TopLeft;
         p.text.enableAutoSizing = true;
         p.text.fontSizeMin = textSizeMin;
-        p.text.fontSizeMax = Mathf.Max(maxFontSize, textSizeMax) * 0.85f;   // a little smaller, with more room between lines
+        p.text.fontSizeMax = Mathf.Max(maxFontSize, textSizeMax) * (sciFi ? 0.75f : 0.85f);   // a little smaller, with more room between lines (smaller again inside the sci-fi frame)
         p.text.richText = true;
         p.text.overflowMode = TextOverflowModes.Truncate;   // never spills out of the panel
         p.text.lineSpacing = 8f;
         p.text.textWrappingMode = TextWrappingModes.NoWrap;   // set per refresh (see Refresh)
         p.text.text = "";
         return p;
+    }
+
+    /// <summary>Space the sci-fi frame takes on each side (left, right, top, bottom; canvas pixels); zero for the Lean GUI look.</summary>
+    static Vector4 Insets(Vector2 pixels, bool cut = false)
+    {
+        if (!LeanSkin.SciFi) return Vector4.zero;
+        return cut && LeanSkin.SciFiCut ? LeanSkin.SciFiCutInsets(pixels) : LeanSkin.SciFiInsets(pixels);
     }
 
     static void Stretch(RectTransform r, float margin)
@@ -811,7 +839,7 @@ public class SatelliteInfoPanel : MonoBehaviour
         {
             p.text.textWrappingMode = p.owner.wrapLongLines && !tour && p.index != 3   // the map's header is one line above the map
                 ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
-            p.text.fontSizeMin = tour ? 8f : p.owner.textSizeMin;
+            p.text.fontSizeMin = tour ? 8f : p.owner.textSizeMin * (LeanSkin.SciFi ? 0.8f : 1f);   // the sci-fi frame leaves a little less room
         }
         Color accent = Palette.PanelAccent(p.index, p.accent);   // standard or colour-blind safe
         if (p.bar != null) p.bar.color = accent;

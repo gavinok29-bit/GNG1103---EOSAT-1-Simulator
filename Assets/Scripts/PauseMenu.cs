@@ -21,6 +21,8 @@ using TrackedPoseDriver = UnityEngine.InputSystem.XR.TrackedPoseDriver;
 //               MAIN MENU    back to the intro screen (StartingScreen)
 //
 //  Esc / menu button on a sub-page goes back one page; on the first page it resumes.
+//  While open it follows you (walk and turn, it stays in front of you) and is drawn on top of
+//  everything, so it never sinks into the desk, a wall or a panel.
 //  While open, a recorded file is paused and the time controls (PlaybackController) are off.
 //  Live data keeps running: the simulator owns time.
 //
@@ -120,9 +122,12 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
 
     void LateUpdate()
     {
+        if (!open || ui == null) return;
+        Follow();
+        DrawOnTop();
         // In the mission control room only the room's layer is drawn and clicked, so everything
         // in the menu (including the buttons' skins, built when they first show) goes on it.
-        if (open && LaunchSettings.MissionControlMode && ui != null) SetLayer(ui, MissionControl.Layer);
+        if (LaunchSettings.MissionControlMode) SetLayer(ui, MissionControl.Layer);
     }
 
     static void SetLayer(Transform t, int layer)
@@ -280,9 +285,74 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         ui.SetParent(space, false);
         float s = space != null ? space.lossyScale.x : 1f;
         ui.localScale = s > 1e-6f ? Vector3.one / s : Vector3.one;
+        Vector3 pos; Quaternion rot;
+        TargetPose(head, out pos, out rot);
+        ui.SetPositionAndRotation(pos, rot);
+    }
+
+    // Where the menu wants to be: in front of the eyes, a little below eye level, facing you.
+    void TargetPose(Transform head, out Vector3 pos, out Quaternion rot)
+    {
         float d = LaunchSettings.MissionControlMode ? Mathf.Min(distance, 1.3f) : distance;   // closer than the room's walls
-        ui.SetPositionAndRotation(head.position + head.forward * d - head.up * drop,
-                                  Quaternion.LookRotation(head.forward, head.up));
+        pos = head.position + head.forward * d - head.up * drop;
+        rot = Quaternion.LookRotation(head.forward, head.up);
+    }
+
+    [Header("Following you")]
+    [Tooltip("How quickly the open menu catches up when you walk or turn (higher = snappier).")]
+    public float followSpeed = 6f;
+
+    // While open, the menu follows you (smoothly, so small head movements don't shake it): walk and turn
+    // freely and it stays in front of you.
+    void Follow()
+    {
+        Camera cam = ViewCamera();
+        if (cam == null || ui == null) return;
+        Vector3 pos; Quaternion rot;
+        TargetPose(cam.transform, out pos, out rot);
+        float k = 1f - Mathf.Exp(-followSpeed * Time.unscaledDeltaTime);
+        ui.SetPositionAndRotation(Vector3.Lerp(ui.position, pos, k), Quaternion.Slerp(ui.rotation, rot, k));
+    }
+
+    // ---------------------------------------------------------------------------------
+    //  Always on top: the menu is drawn over everything (no sinking into the desk, walls or panels)
+    // ---------------------------------------------------------------------------------
+
+    Material uiOnTop;
+    readonly Dictionary<Material, Material> textOnTop = new Dictionary<Material, Material>();
+    const int ZTestAlways = (int)UnityEngine.Rendering.CompareFunction.Always;
+
+    // Give every image and text in the menu a copy of its material that ignores depth. Run while open,
+    // because the buttons build their skins when they first show.
+    void DrawOnTop()
+    {
+        if (ui == null) return;
+        if (uiOnTop == null)
+        {
+            uiOnTop = new Material(UnityEngine.UI.Graphic.defaultGraphicMaterial) { name = "Pause Menu UI (on top)" };
+            uiOnTop.SetInt("unity_GUIZTestMode", ZTestAlways);
+            materials.Add(uiOnTop);
+        }
+        foreach (UnityEngine.UI.Graphic g in ui.GetComponentsInChildren<UnityEngine.UI.Graphic>(true))
+            if (!(g is TMP_Text) && g.material == g.defaultMaterial) g.material = uiOnTop;
+        foreach (TMP_Text t in ui.GetComponentsInChildren<TMP_Text>(true))
+        {
+            Material src = t.fontSharedMaterial;
+            if (src == null || textOnTop.ContainsValue(src)) continue;
+            Material m;
+            if (!textOnTop.TryGetValue(src, out m))
+            {
+                m = new Material(src) { name = src.name + " (on top)" };
+                m.SetInt("unity_GUIZTestMode", ZTestAlways);
+                if (m.HasProperty("_ZTestMode")) m.SetInt("_ZTestMode", ZTestAlways);
+                textOnTop[src] = m;
+                materials.Add(m);
+            }
+            t.fontSharedMaterial = m;
+        }
+        // the opaque depth quads behind the cards would still be hidden by the room: leave them out
+        foreach (MeshRenderer r in ui.GetComponentsInChildren<MeshRenderer>(true))
+            if (r.name == "Depth Backing" && r.enabled) r.enabled = false;
     }
 
     // ---------------------------------------------------------------------------------

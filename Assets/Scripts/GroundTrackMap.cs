@@ -89,8 +89,9 @@ public class GroundTrackMap : MonoBehaviour
     //  Building (called once by SatelliteInfoPanel)
     // ---------------------------------------------------------------------------------
 
-    /// <summary>Lay the map out inside a panel canvas. topPx / bottomPx leave room for the header and legend.</summary>
-    public void Build(RectTransform panel, float topPx, float bottomPx, float sidePx)
+    /// <summary>Lay the map out inside a panel canvas. topPx / bottomPx leave room for the header and legend;
+    /// bottomMarginPx keeps the legend clear of the panel's frame (it is part of bottomPx).</summary>
+    public void Build(RectTransform panel, float topPx, float bottomPx, float sidePx, float bottomMarginPx = 0f)
     {
         if (link == null) link = FindAnyObjectByType<VRLinkClient>();
         if (indicators == null) indicators = FindAnyObjectByType<SunEarthIndicators>();
@@ -146,8 +147,8 @@ public class GroundTrackMap : MonoBehaviour
         lr.anchorMin = new Vector2(0f, 0f);
         lr.anchorMax = new Vector2(1f, 0f);
         lr.pivot = new Vector2(0.5f, 0f);
-        lr.sizeDelta = new Vector2(-2f * sidePx, bottomPx - 6f);
-        lr.anchoredPosition = new Vector2(0f, 4f);
+        lr.sizeDelta = new Vector2(-2f * sidePx, bottomPx - 6f - bottomMarginPx);
+        lr.anchoredPosition = new Vector2(0f, 4f + bottomMarginPx);
         legend = lr.gameObject.AddComponent<TextMeshProUGUI>();
         legend.fontSize = 20f;
         legend.enableAutoSizing = true;

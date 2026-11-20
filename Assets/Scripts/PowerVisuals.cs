@@ -5,13 +5,15 @@ using UnityEngine;
 // =====================================================================================
 //  PowerVisuals — shows the power data on the satellite model (POWER DATA setting only):
 //
-//    * FLAP GLOW    a DEPLOYED solar flap glows warm only on the side that faces the Sun and only
+//    * FLAP GLOW    a DEPLOYED solar flap glows warm only on its top (zenith) side, never underneath,
+//                   and only when that side faces the Sun and only
 //                   while sunlight reaches it: brightest with the Sun straight on, fading as the
 //                   Sun gets more side-on, dark when it is behind the flap or in eclipse. Stowed or
 //                   still-deploying flaps and the bus are never coloured.
 //    * SUNLIT FACES (off by default: showFaces) a soft tint on each face of the bus that makes
 //                   power from its own cells. Hidden in the onboard view (you are inside).
-//    * FLAP LIGHTS  a real point light on each flap's cell side, driven by Light Expert's
+//    * FLAP LIGHTS  a flat, even wash of light on each flap's top side (a wide spot light set back
+//                   from the flap and aimed straight at it, not a bulb), driven by Light Expert's
 //                   LightController: it fades on when the deployed flap faces the Sun and is in
 //                   sunlight, and fades off when it turns away, in eclipse or when stowed, so the light spills
 //                   onto the flap and the bus. Kept off the mission control room's layer.
@@ -37,9 +39,10 @@ public class PowerVisuals : MonoBehaviour
 
     [Header("Flap lights (Light Expert)")]
     public bool flapLights = true;
-    public float lightIntensity = 2.5f;
-    [Tooltip("Light range, as a multiple of the flap's length.")]
-    public float lightRangeScale = 1.2f;
+    [Tooltip("How bright the wash on the flap is (the same everywhere on it).")]
+    public float lightBrightness = 2.5f;
+    [Tooltip("How far above the flap the light sits, as a multiple of the flap's length. Further = flatter.")]
+    public float lightDistanceScale = 1.0f;
     public float fadeOnSeconds = 1.5f;
     public float fadeOffSeconds = 1.0f;
 
@@ -48,6 +51,9 @@ public class PowerVisuals : MonoBehaviour
         public LightController ctrl;
         public bool on;
         public float lastSwitch = -99f;
+        public Transform hinge;
+        public Vector3 centre, normal;       // hinge-local: the flap's centre and its thickness axis
+        public float offset;                 // how far off the face the light sits
     }
 
     FlapLight lightPY, lightMY;
@@ -86,6 +92,8 @@ public class PowerVisuals : MonoBehaviour
         float light = SunLight();
         float py = FlapGlow(flapPY, wpy != null && wpy.deployed, light, glow);
         float my = FlapGlow(flapMY, wmy != null && wmy.deployed, light, glow);
+        PlaceOnTop(lightPY);
+        PlaceOnTop(lightMY);
         UpdateLight(lightPY, py > minSunFacing);
         UpdateLight(lightMY, my > minSunFacing);
 
@@ -116,10 +124,12 @@ public class PowerVisuals : MonoBehaviour
         VRLinkClient link = feed != null ? feed.Link : null;
         Transform sun = link != null ? link.sun : null;
         float best = 0f;
+        Vector3 zenith = -transform.up;                      // satellite local +Y is nadir, so -Y is the top deck
         foreach (Renderer r in sheets)
         {
             float facing = 0f;
-            if (deployed && light > 0f && sun != null)
+            bool topSide = Vector3.Dot(r.transform.forward, zenith) > 0f;   // never the underside of a flap
+            if (deployed && topSide && light > 0f && sun != null)
             {
                 Vector3 toSun = (sun.position - r.transform.position).normalized;
                 facing = Mathf.Clamp01(Vector3.Dot(r.transform.forward, toSun)) * light;
@@ -129,6 +139,17 @@ public class PowerVisuals : MonoBehaviour
         }
         return best;
     }
+
+    // Keep a flap's light on the side of the flap that faces up (zenith), never underneath it.
+    void PlaceOnTop(FlapLight fl)
+    {
+        if (fl == null || fl.ctrl == null || fl.hinge == null) return;
+        float side = Vector3.Dot(fl.hinge.TransformDirection(fl.normal), -transform.up) >= 0f ? 1f : -1f;
+        fl.ctrl.transform.localPosition = fl.centre + fl.normal * (side * fl.offset);
+        fl.ctrl.transform.localRotation = Quaternion.LookRotation(-fl.normal * side, LongAxis(fl.normal));   // aimed straight down at the flap
+    }
+
+    static Vector3 LongAxis(Vector3 normal) { return Mathf.Abs(normal.y) > 0.5f ? Vector3.forward : Vector3.up; }
 
     // Light Expert fades the light; a new fade only starts once the last one has finished, so an on
     // and an off never run at the same time (eclipse and deployment changes are minutes apart anyway).
@@ -207,13 +228,23 @@ public class PowerVisuals : MonoBehaviour
         go.transform.SetParent(hinge, false);
         Vector3 n = Vector3.zero;
         n[thin] = 1f;
-        go.transform.localPosition = b.center + n * (b.size[thin] * 0.5f + b.size.magnitude * 0.12f);
+        // A flat wash instead of a bulb: a wide spot light set back from the flap and aimed straight at it,
+        // so every part of the flap is about the same distance away and gets about the same light.
+        // (URP has no real-time area lights.)
+        float longest = Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));
+        float offsetLocal = b.size[thin] * 0.5f + longest * lightDistanceScale;
+        go.transform.localPosition = b.center + n * offsetLocal;
+        go.transform.localRotation = Quaternion.LookRotation(-n, LongAxis(n));
+        float distWorld = hinge.TransformVector(n * offsetLocal).magnitude;
+        float diagWorld = hinge.TransformVector(b.size).magnitude;
 
         Light l = go.AddComponent<Light>();
-        l.type = LightType.Point;
+        l.type = LightType.Spot;
         l.color = Palette.Sun;
         l.intensity = 0f;
-        l.range = hinge.TransformVector(b.size).magnitude * lightRangeScale;
+        l.spotAngle = Mathf.Clamp(2f * Mathf.Atan2(diagWorld * 0.5f, distWorld) * Mathf.Rad2Deg * 1.05f, 10f, 160f);
+        l.innerSpotAngle = l.spotAngle * 0.9f;                // even all the way to the edge of the flap
+        l.range = distWorld * 2f;
         l.shadows = LightShadows.None;
         l.cullingMask = ~((1 << MissionControl.Layer) | (1 << PlayerAvatar.AvatarLayer));   // space only, never the room
 
@@ -225,7 +256,7 @@ public class PowerVisuals : MonoBehaviour
             goOnTimer = Mathf.Max(0.05f, fadeOnSeconds),
             goOffTimer = Mathf.Max(0.05f, fadeOffSeconds),
             minIntensity = 0f,
-            maxIntensity = lightIntensity
+            maxIntensity = lightBrightness * distWorld * distWorld   // light falls off with distance squared
         };
         c.timerLightVariables = new TimerLightVariables();
         c.colorGradientVariables = new ColorGradientVariables();
@@ -233,7 +264,11 @@ public class PowerVisuals : MonoBehaviour
         c.intensityVariables = new LightIntensity();
         c.events = new Events();
         go.SetActive(true);
-        return new FlapLight { ctrl = c };
+        return new FlapLight
+        {
+            ctrl = c, hinge = hinge, centre = b.center, normal = n,
+            offset = offsetLocal
+        };
     }
 
     // A see-through sheet just outside one face of a box (given in parent-local coordinates).
