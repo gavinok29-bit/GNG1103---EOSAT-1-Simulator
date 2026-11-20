@@ -25,18 +25,21 @@ using TrackedPoseDriver = UnityEngine.InputSystem.XR.TrackedPoseDriver;
 //  PANELS FIXED  — the opposite of SATELLITE FIXED, fixed to the satellite body: it looks the
 //                  way the solar panels face (body -Z, away from the imager), from below the
 //                  satellite, and turns with the satellite. Set Panel Normal Local if that's wrong.
-//  The three fixed views can zoom (left stick / mouse wheel / Q Z) but not orbit.
+//  The three fixed views can zoom (grips / mouse wheel / Q Z) but not orbit.
 //
 //  Names on screen: Orbit = FREE CAMERA, Onboard = ONBOARD CAMERA, then SATELLITE FIXED,
 //  SUN FIXED, PANELS FIXED. The camera in use is shown at the top of the view (CameraWheel).
 //
 //  Controls                     Headset (Quest controllers)     Desktop (no headset)
-//    pick a camera (wheel)      hold A, tilt right stick,       hold E, move the mouse,
-//                               let go of A                     let go of E   (see CameraWheel)
-//    orbit / look around        right thumbstick                hold right mouse + drag, or WASD
-//    zoom (orbit view)          left thumbstick up/down         mouse wheel, or Q / Z
-//    recenter                   left thumbstick click           C
-//  (Sun/Earth lines: B / L key — see SunEarthIndicators. Info panel: X / I key — see SatelliteInfoPanel.)
+//    pick a camera (wheel)      hold B, point the right         hold E, move the mouse,
+//                               laser, let go of B              let go of E   (see CameraWheel)
+//    revolve around satellite   left thumbstick left / right    hold right mouse + drag, or A / D
+//    look up / down             left thumbstick up / down       hold right mouse + drag, or W / S
+//    zoom in / out              left grip / right grip          mouse wheel, or Q / Z
+//    camera home position       click either thumbstick         C
+//  (Sun/Earth lines: Y / L key — see SunEarthIndicators. Info panel: X / I key — see SatelliteInfoPanel.
+//   Time controls are on the right controller — see PlaybackController.)
+//  The home position is where this camera started: the start yaw / pitch / distance below.
 //
 //  The rig is one camera that moves between the two viewpoints. In VR there is only ever
 //  one head, so "two cameras" means two places the head can be.
@@ -88,12 +91,19 @@ public class VRViewRig : MonoBehaviour
     [Header("Orbit camera (360 degrees around the satellite)")]
     public float orbitDistance = 10f;
     public float minDistance = 3f, maxDistance = 40f;
+    [Tooltip("Starting / home angle around the satellite (degrees).")]
     public float orbitYaw = 0f;
+    [Tooltip("Starting / home angle above the satellite (degrees).")]
     public float orbitPitch = 15f;
-    [Range(0f, 89f)] public float maxPitch = 85f;
     public float orbitSpeed = 60f;                        // deg/s with the thumbstick
     public float zoomSpeed = 8f;                          // units/s with the thumbstick
-    public bool tiltRigInVR = false;                      // false = keep the horizon level in the headset
+    [Tooltip("Headset: tilt the view with the orbit, so the satellite stays straight ahead even over the top. " +
+             "Off = keep the horizon level (the satellite can then be above / below you).")]
+    public bool tiltViewInVR = true;
+
+    // Free camera: a trackball. Any direction, all the way round (over the top and underneath too),
+    // always looking straight at the satellite.
+    Quaternion orbitRotation = Quaternion.Euler(15f, 0f, 0f);
 
     [Header("Fixed cameras (satellite fixed / sun fixed / panels fixed)")]
     public Transform earth;                               // found from VRLinkClient if empty
@@ -118,7 +128,8 @@ public class VRViewRig : MonoBehaviour
     GameObject blinder;
     readonly List<Renderer> satelliteRenderers = new List<Renderer>();
     bool started;
-    InputAction stickAction, zoomAction, recenterAction;
+    InputAction stickAction, zoomAction, zoomInGrip, zoomOutGrip, recenterAction;
+    float homeYaw, homePitch, homeOrbitDistance, homeFixedDistance;
     VRLinkClient link;
     Vector3 lastEarthPos, lastFlightDir = Vector3.forward;
     bool haveLastEarth;
@@ -135,39 +146,52 @@ public class VRViewRig : MonoBehaviour
         if (viewCamera == null) viewCamera = GetComponentInChildren<Camera>(true);
         if (viewCamera != null) poseDriver = viewCamera.GetComponent<TrackedPoseDriver>();
 
-        // Switching views (E / A) is done by the camera wheel.
+        // Switching views (E / B) is done by the camera wheel.
         if (GetComponent<CameraWheel>() == null) gameObject.AddComponent<CameraWheel>();
+        // Your controllers, shown in the headset.
+        if (GetComponent<ControllerVisuals>() == null) gameObject.AddComponent<ControllerVisuals>();
 
         stickAction = new InputAction("Orbit / Look", InputActionType.Value, expectedControlType: "Vector2");
-        stickAction.AddBinding("<XRController>{RightHand}/{Primary2DAxis}");
+        stickAction.AddBinding("<XRController>{LeftHand}/{Primary2DAxis}");
         stickAction.AddCompositeBinding("2DVector")
             .With("Up", "<Keyboard>/w").With("Down", "<Keyboard>/s")
             .With("Left", "<Keyboard>/a").With("Right", "<Keyboard>/d");
 
+        // Zoom: keyboard Q / Z here; the grips (left = in, right = out) are read as analog values.
         zoomAction = new InputAction("Zoom", InputActionType.Value, expectedControlType: "Vector2");
-        zoomAction.AddBinding("<XRController>{LeftHand}/{Primary2DAxis}");
         zoomAction.AddCompositeBinding("2DVector")
             .With("Up", "<Keyboard>/q").With("Down", "<Keyboard>/z");
+        zoomInGrip = new InputAction("Zoom In (left grip)", InputActionType.Value, "<XRController>{LeftHand}/{Grip}",
+                                     expectedControlType: "Axis");
+        zoomOutGrip = new InputAction("Zoom Out (right grip)", InputActionType.Value, "<XRController>{RightHand}/{Grip}",
+                                      expectedControlType: "Axis");
 
-        recenterAction = new InputAction("Recenter", InputActionType.Button);
+        // Click either thumbstick: back to the home position. Bound by usage and by the
+        // controller's own control names, so it works whichever controller profile is active.
+        recenterAction = new InputAction("Camera Home", InputActionType.Button);
         recenterAction.AddBinding("<Keyboard>/c");
-        recenterAction.AddBinding("<XRController>{LeftHand}/{Primary2DAxisClick}");
+        foreach (string h in new[] { "LeftHand", "RightHand" })
+        {
+            recenterAction.AddBinding("<XRController>{" + h + "}/{Primary2DAxisClick}");
+            recenterAction.AddBinding("<XRController>{" + h + "}/thumbstickClicked");
+            recenterAction.AddBinding("<XRController>{" + h + "}/thumbstickClick");
+        }
     }
 
     void OnEnable()
     {
-        stickAction.Enable(); zoomAction.Enable(); recenterAction.Enable();
+        stickAction.Enable(); zoomAction.Enable(); zoomInGrip.Enable(); zoomOutGrip.Enable(); recenterAction.Enable();
     }
 
     void OnDisable()
     {
-        stickAction.Disable(); zoomAction.Disable(); recenterAction.Disable();
+        stickAction.Disable(); zoomAction.Disable(); zoomInGrip.Disable(); zoomOutGrip.Disable(); recenterAction.Disable();
     }
 
     void OnDestroy()
     {
         if (Instance == this) Instance = null;
-        stickAction.Dispose(); zoomAction.Dispose(); recenterAction.Dispose();
+        stickAction.Dispose(); zoomAction.Dispose(); zoomInGrip.Dispose(); zoomOutGrip.Dispose(); recenterAction.Dispose();
     }
 
     void Start()
@@ -186,6 +210,11 @@ public class VRViewRig : MonoBehaviour
             if (earth == null) earth = link.earth;
             if (sun == null) sun = link.sun;
         }
+
+        // Home position = how the camera starts.
+        homeYaw = orbitYaw; homePitch = orbitPitch;
+        orbitRotation = Quaternion.Euler(orbitPitch, orbitYaw, 0f);
+        homeOrbitDistance = orbitDistance; homeFixedDistance = fixedDistance;
 
         BuildBlinder();
         SetView(startView);
@@ -235,6 +264,24 @@ public class VRViewRig : MonoBehaviour
         if (ViewChanged != null) ViewChanged(v);
     }
 
+    /// <summary>Back to the home position: the starting angle and distance of the camera you are in,
+    /// looking straight ahead, with the eye back on the camera point.</summary>
+    /// <summary>One zoom step (voice "zoom in / out"): factor below 1 = closer.</summary>
+    public void ZoomBy(float factor)
+    {
+        if (view == View.Orbit) orbitDistance = Mathf.Clamp(orbitDistance * factor, minDistance, maxDistance);
+        else if (view != View.Onboard) fixedDistance = Mathf.Clamp(fixedDistance * factor, minDistance, maxDistance);
+    }
+
+    public void GoHome()
+    {
+        orbitRotation = Quaternion.Euler(homePitch, homeYaw, 0f);
+        orbitDistance = homeOrbitDistance;
+        fixedDistance = homeFixedDistance;
+        lookYaw = lookPitch = 0f;
+        Recenter();
+    }
+
     public void Recenter()
     {
         if (view == View.Onboard)
@@ -255,7 +302,7 @@ public class VRViewRig : MonoBehaviour
     {
         if (satellite == null) return;
 
-        if (recenterAction.WasPressedThisFrame()) Recenter();
+        if (recenterAction.WasPressedThisFrame() && !InputBlocked) GoHome();
 
         bool xr = XRSettings.isDeviceActive;
         float dt = Time.unscaledDeltaTime;
@@ -271,6 +318,12 @@ public class VRViewRig : MonoBehaviour
             scroll = m.scroll.ReadValue().y;
         }
         Vector2 zoom = zoomAction.ReadValue<Vector2>();
+        // Grips: left squeezes in, right squeezes out (how far you squeeze = how fast).
+        float gripIn = zoomInGrip.ReadValue<float>();
+        float gripOut = zoomOutGrip.ReadValue<float>();
+        if (gripIn < 0.1f) gripIn = 0f;
+        if (gripOut < 0.1f) gripOut = 0f;
+        zoom.y = Mathf.Clamp(zoom.y + gripIn - gripOut, -1f, 1f);
         if (InputBlocked) { stick = mouse = zoom = Vector2.zero; scroll = 0f; }
 
         if (view == View.Onboard) UpdateOnboard(stick, mouse, dt, xr);
@@ -346,7 +399,7 @@ public class VRViewRig : MonoBehaviour
                 pos = satellite.TransformPoint(onboardLocalPosition);
                 break;
             case View.Orbit:
-                rot = Quaternion.Euler(orbitPitch, orbitYaw, 0f);
+                rot = orbitRotation;
                 pos = satellite.position + rot * new Vector3(0f, 0f, -orbitDistance);
                 break;
             default:
@@ -395,15 +448,24 @@ public class VRViewRig : MonoBehaviour
 
     void UpdateOrbit(Vector2 stick, Vector2 mouse, Vector2 zoom, float scroll, float dt, bool xr)
     {
-        orbitYaw = Mathf.Repeat(orbitYaw + stick.x * orbitSpeed * dt + mouse.x, 360f);
-        orbitPitch = Mathf.Clamp(orbitPitch + stick.y * orbitSpeed * dt - mouse.y, -maxPitch, maxPitch);
+        // Trackball: left / right turns around the camera's own up axis, up / down around its own
+        // right axis, so there is no limit at the top or bottom; it just keeps going round.
+        float turnRight = stick.x * orbitSpeed * dt + mouse.x;
+        float turnUp = stick.y * orbitSpeed * dt - mouse.y;
+        orbitRotation = orbitRotation * Quaternion.AngleAxis(turnRight, Vector3.up) * Quaternion.AngleAxis(turnUp, Vector3.right);
+        orbitRotation = Quaternion.Normalize(orbitRotation);   // no drift after a long session
 
         orbitDistance = Zoomed(orbitDistance, zoom, scroll, dt);
 
-        // The orbit rotation looks straight at the satellite from behind/above it.
-        Quaternion orbitRot = Quaternion.Euler(orbitPitch, orbitYaw, 0f);
+        // The camera sits on the far side of the orbit rotation and looks straight at the satellite.
+        Quaternion orbitRot = orbitRotation;
         Vector3 pos = satellite.position + orbitRot * new Vector3(0f, 0f, -orbitDistance);
-        Quaternion rot = xr && !tiltRigInVR ? Quaternion.Euler(0f, orbitYaw, 0f) : orbitRot;
+        Quaternion rot = orbitRot;
+        if (xr && !tiltViewInVR)
+        {
+            Vector3 flat = Vector3.ProjectOnPlane(orbitRot * Vector3.forward, Vector3.up);
+            rot = flat.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(flat, Vector3.up) : rot;
+        }
         transform.SetPositionAndRotation(pos, rot);
         lookPivot.localRotation = Quaternion.identity;
 

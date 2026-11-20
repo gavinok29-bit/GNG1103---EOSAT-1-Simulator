@@ -88,7 +88,12 @@ public class VRLinkClient : MonoBehaviour
     public float targetFps = 72f;              // sets FRAMERATE_OK when we hold ~90% of this
 
     [Header("Offline file (sample_vr_frames.ndjson renamed to .json)")]
+    [Tooltip("The built-in recording. The intro screen's RECORDINGS list (+) can pick another one instead.")]
     public TextAsset ndjsonFile;
+
+    [Header("Saving live sessions (RecordingLibrary)")]
+    [Tooltip("Write every live session to the Recordings folder, so it can be played back later from the intro screen.")]
+    public bool saveLiveSessions = true;
     public bool loopFile = true;
 
     [Header("File playback controls")]
@@ -158,6 +163,9 @@ public class VRLinkClient : MonoBehaviour
     public double StartTime { get { return fileFrames.Count > 0 ? fileFrames[0].met_s : 0; } }
     public double EndTime { get { return fileFrames.Count > 0 ? fileFrames[fileFrames.Count - 1].met_s : 0; } }
     public IList<MissionEvent> Events { get { return events; } }
+    /// <summary>Raised (main thread) when playback reaches an event, or live data produces one.
+    /// TumbleWarning uses it for the one-flash ANTENNA JAMMED alert.</summary>
+    public event Action<MissionEvent> EventReached;
     public string Toast { get { return Time.unscaledTime < toastUntil ? toastText : null; } }
     public string ConnectionInfo { get { return ConnText(); } }
 
@@ -226,6 +234,7 @@ public class VRLinkClient : MonoBehaviour
             return;
         }
         if (csvPlaybackToDisable != null) csvPlaybackToDisable.enabled = false;
+        SunGlow.Attach(sun);                    // one Sun, glow centred on it (replaces the offset corona)
 
         satellite.position = Vector3.zero;
         if (resizeEarthToScale)
@@ -339,9 +348,66 @@ public class VRLinkClient : MonoBehaviour
     //  Live TCP mode — background thread (ICD §2, §3, §7, §8)
     // =================================================================================
 
+    // ---- saving the live session to a file (network thread writes, main thread opens / closes) ----
+    readonly object recLock = new object();
+    System.IO.StreamWriter recWriter;
+    string recFile;
+    DateTime recStarted;
+    int recFrames;
+    double recFirst = double.NaN, recLast;
+
+    void StartRecording()
+    {
+        if (!saveLiveSessions) return;
+        try
+        {
+            recFile = RecordingLibrary.NewLiveFile();
+            recStarted = DateTime.Now;
+            recFrames = 0; recFirst = double.NaN;
+            recWriter = new System.IO.StreamWriter(RecordingLibrary.FullPath(recFile), false, new UTF8Encoding(false)) { AutoFlush = true };
+        }
+        catch (Exception e) { recWriter = null; Debug.LogWarning("VRLinkClient: can't save the live session. " + e.Message); }
+    }
+
+    void Record(string raw, bool state, double met)
+    {
+        lock (recLock)
+        {
+            if (recWriter == null) return;
+            try { recWriter.WriteLine(raw); } catch { return; }
+            if (!state) return;
+            recFrames++;
+            if (double.IsNaN(recFirst)) recFirst = met;
+            recLast = met;
+        }
+    }
+
+    void StopRecording()
+    {
+        int frames; double dur;
+        lock (recLock)
+        {
+            if (recWriter == null) return;
+            try { recWriter.Dispose(); } catch { }
+            recWriter = null;
+            frames = recFrames;
+            dur = double.IsNaN(recFirst) ? 0 : Math.Max(0, recLast - recFirst);
+        }
+        if (frames >= 2)
+        {
+            RecordingLibrary.AddLive(recFile, recStarted, frames, dur, events, serverSource);
+            Debug.Log("VRLinkClient: saved the live session (" + frames + " frames) as " + recFile);
+        }
+        else
+        {
+            try { System.IO.File.Delete(RecordingLibrary.FullPath(recFile)); } catch { }   // nothing arrived
+        }
+    }
+
     void StartNetwork()
     {
         if (running) return;
+        StartRecording();
         running = true;
         netThread = new Thread(NetLoop) { IsBackground = true, Name = "VRLinkClient" };
         netThread.Start();
@@ -355,6 +421,7 @@ public class VRLinkClient : MonoBehaviour
         if (netThread != null && netThread.IsAlive) netThread.Join(500);
         netThread = null;
         connected = false;
+        StopRecording();
     }
 
     void SetConn(int code, string detail) { connDetail = detail ?? ""; connCode = code; }
@@ -464,6 +531,7 @@ public class VRLinkClient : MonoBehaviour
                 return;
             }
             serverSource = head.source ?? "";
+            Record(raw, false, 0);
             Debug.Log("VRLinkClient: hello from " + head.source + ", schema " + head.schema +
                       ", max " + head.max_rate_hz + " Hz");
             lastParseOk = true;
@@ -482,8 +550,10 @@ public class VRLinkClient : MonoBehaviour
             return;
         }
 
+        f.MarkPower(raw);
         lastParseOk = true;
         framesReceived++;
+        Record(raw, true, f.met_s);
         Interlocked.Exchange(ref lastFrameTicks, clock.ElapsedTicks);
         lock (frameLock) pendingFrame = f;      // only the newest frame is kept (ICD §8.5)
     }
@@ -530,14 +600,30 @@ public class VRLinkClient : MonoBehaviour
 
     void LoadNdjsonFile()
     {
-        if (ndjsonFile == null)
+        // The recording picked on the intro screen (RECORDINGS list), else the built-in one.
+        // The guided tour always uses the built-in recording (its steps are timed to it).
+        string text = null, fileName = null, libraryPath = RecordingLibrary.BuiltInPath;
+        string chosen = LaunchSettings.HasChoice && !LaunchSettings.TutorialMode ? LaunchSettings.RecordingPath : null;
+        string full = RecordingLibrary.FullPath(chosen);
+        if (full != null)
+        {
+            try
+            {
+                text = System.IO.File.ReadAllText(full);
+                fileName = System.IO.Path.GetFileNameWithoutExtension(full);
+                libraryPath = chosen;
+            }
+            catch (Exception e) { Debug.LogWarning("VRLinkClient: can't read " + full + ", playing the built-in recording. " + e.Message); }
+        }
+        if (text == null && ndjsonFile != null) { text = ndjsonFile.text; fileName = ndjsonFile.name; }
+        if (text == null)
         {
             Debug.LogError("VRLinkClient: Source is NdjsonFile but no file is assigned. " +
                            "Rename sample_vr_frames.ndjson to sample_vr_frames.json, put it in Assets and drag it in.");
             enabled = false;
             return;
         }
-        string[] lines = ndjsonFile.text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        string[] lines = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
         int skipped = 0;
         foreach (string raw in lines)
         {
@@ -546,19 +632,21 @@ public class VRLinkClient : MonoBehaviour
                 var head = JsonUtility.FromJson<MessageHeader>(raw);
                 if (head == null || head.type != "state") continue;   // skips the hello line
                 var f = JsonUtility.FromJson<VRState>(raw);
-                if (f != null && f.IsValid()) fileFrames.Add(f); else skipped++;
+                if (f != null && f.IsValid()) { f.MarkPower(raw); fileFrames.Add(f); } else skipped++;
             }
             catch (Exception) { skipped++; }
         }
         // A recording can jump back in time (story loops, breakpoint loaded): keep it in order.
         fileFrames.Sort((a, b) => a.met_s.CompareTo(b.met_s));
 
-        Debug.Log("VRLinkClient: loaded " + fileFrames.Count + " state frames from " + ndjsonFile.name +
+        Debug.Log("VRLinkClient: loaded " + fileFrames.Count + " state frames from " + fileName +
                   ", skipped " + skipped + ".");
         if (fileFrames.Count < 2) { enabled = false; return; }
 
         DetectEvents();
         Debug.Log("VRLinkClient: found " + events.Count + " breakpoint events.");
+        RecordingLibrary.UpdatePlayed(libraryPath, fileFrames.Count,
+                                      fileFrames[fileFrames.Count - 1].met_s - fileFrames[0].met_s, events);
 
         fileSimTime = fileFrames[0].met_s;
         fileIndex = 0;
@@ -571,7 +659,7 @@ public class VRLinkClient : MonoBehaviour
             SeekTo(resume, false);                 // carry on where the last scene left off
             paused = resumePaused;
         }
-        SetConn(CONN_FILE, ndjsonFile.name);
+        SetConn(CONN_FILE, fileName);
     }
 
     void UpdateFile()
@@ -592,6 +680,7 @@ public class VRLinkClient : MonoBehaviour
             MissionEvent ev = events[nextEventIndex];
             ShowToast(Loc.F("toast_event", EventsAt(ev.t)), 4f);
             nextEventIndex++;
+            if (EventReached != null) EventReached(ev);
             if (pauseAtEachEvent && !FastForwarding)
             {
                 fileSimTime = ev.t;
@@ -747,6 +836,26 @@ public class VRLinkClient : MonoBehaviour
         events.Add(new MissionEvent { t = t, key = key, arg = arg, arg2 = arg2 });
     }
 
+    /// <summary>An event found by another script (PowerFeed: load shedding, solar strings). It joins the
+    /// breakpoint list in time order; with <paramref name="announce"/> (live data) it also shows a toast
+    /// and raises <see cref="EventReached"/>.</summary>
+    public void AddExtraEvent(double t, string key, string arg = null, bool announce = true)
+    {
+        var ev = new MissionEvent { t = t, key = key, arg = arg };
+        events.Add(ev);
+        events.Sort((x, y) => x.t.CompareTo(y.t));
+        if (IsFilePlayback)
+        {
+            nextEventIndex = 0;
+            while (nextEventIndex < events.Count && events[nextEventIndex].t <= fileSimTime) nextEventIndex++;
+            return;
+        }
+        if (events.Count > MaxLiveEvents) events.RemoveRange(0, events.Count - MaxLiveEvents);
+        if (!announce) return;
+        ShowToast(Loc.F("toast_event", ev.Label), 4f);
+        if (EventReached != null) EventReached(ev);
+    }
+
     void DetectEvents()
     {
         events.Clear();
@@ -755,10 +864,9 @@ public class VRLinkClient : MonoBehaviour
 
         bool tumbleState = RateOf(first) > tumbleRateThreshold;
         if (tumbleState) AddEvent(first.met_s, "ev_tumble_start");
-        bool sadaOn = Mathf.Abs(first.deploy.sada_angle_deg) > 1f;   // already tracking at the start: no event
 
         for (int i = 1; i < fileFrames.Count; i++)
-            CompareFrames(fileFrames[i - 1], fileFrames[i], ref tumbleState, ref sadaOn);
+            CompareFrames(fileFrames[i - 1], fileFrames[i], ref tumbleState);
 
         foreach (CustomBreakpoint cb in customBreakpoints)
             if (cb != null) events.Add(new MissionEvent { t = cb.timeSeconds, custom = cb });
@@ -767,7 +875,7 @@ public class VRLinkClient : MonoBehaviour
     }
 
     // Live data: the same detection, frame by frame, so the events panel works with TCP too.
-    bool liveTumbleState, liveSadaOn, liveDetectStarted;
+    bool liveTumbleState, liveDetectStarted;
     const int MaxLiveEvents = 200;
 
     void DetectLiveEvents(VRState prev, VRState f)
@@ -777,19 +885,22 @@ public class VRLinkClient : MonoBehaviour
             // first frame, or the instructor jumped back in time: start a fresh log
             liveDetectStarted = true;
             liveTumbleState = RateOf(f) > tumbleRateThreshold;
-            liveSadaOn = Mathf.Abs(f.deploy.sada_angle_deg) > 1f;
             if (prev == null || f.met_s < prev.met_s) { events.Clear(); AddEvent(f.met_s, "ev_start"); }
             if (liveTumbleState) AddEvent(f.met_s, "ev_tumble_start");
             return;
         }
         int before = events.Count;
-        CompareFrames(prev, f, ref liveTumbleState, ref liveSadaOn);
-        if (events.Count > before) ShowToast(Loc.F("toast_event", EventsAt(f.met_s)), 4f);
+        CompareFrames(prev, f, ref liveTumbleState);
+        if (events.Count > before)
+        {
+            ShowToast(Loc.F("toast_event", EventsAt(f.met_s)), 4f);
+            if (EventReached != null) for (int i = before; i < events.Count; i++) EventReached(events[i]);
+        }
         if (events.Count > MaxLiveEvents) events.RemoveRange(0, events.Count - MaxLiveEvents);
     }
 
     // One step of event detection: what changed between frame a and the next frame b.
-    void CompareFrames(VRState a, VRState b, ref bool tumbleState, ref bool sadaOn)
+    void CompareFrames(VRState a, VRState b, ref bool tumbleState)
     {
         double t = b.met_s;
 
@@ -808,9 +919,6 @@ public class VRLinkClient : MonoBehaviour
 
         WingEvent(a.deploy.wing_py, b.deploy.wing_py, "+Y", t);
         WingEvent(a.deploy.wing_my, b.deploy.wing_my, "-Y", t);
-
-        // Solar-array drive starts tracking: only the first time (the angle passes 0 again later).
-        if (!sadaOn && Mathf.Abs(b.deploy.sada_angle_deg) > 1f) { sadaOn = true; AddEvent(t, "ev_sada"); }
 
         if (includeEclipseEvents && b.sun.in_eclipse != a.sun.in_eclipse)
             AddEvent(t, b.sun.in_eclipse ? "ev_ecl_in" : "ev_ecl_out");
@@ -1059,7 +1167,6 @@ public class VRLinkClient : MonoBehaviour
             string ant = Loc.State(f.deploy.antenna.state);
             if (f.deploy.antenna.state == "JAMMED") ant = Warn + ant + End;
             sb.Append(Loc.F("e_antenna", ant, Loc.State(f.deploy.antenna.sensor))).Append('\n');
-            if (AdvancedInfo) sb.Append(Loc.F("e_sada", Loc.N(f.deploy.sada_angle_deg, "F1"))).Append('\n');
         }
 
         bool file = IsFilePlayback;
@@ -1182,6 +1289,14 @@ public class VRState
     public EarthData earth;
     public DeployData deploy;
     public MissionData mission;
+    public PowerData power;         // channel 2 only (ICD issue 2, §5a); see PowerFeed
+    [NonSerialized] public bool hasPower;   // true only if the line really had a "power" block
+
+    /// <summary>Sets <see cref="hasPower"/> from the raw line (JsonUtility fills in missing objects).</summary>
+    public void MarkPower(string raw)
+    {
+        hasPower = power != null && raw != null && raw.IndexOf("\"power\"", StringComparison.Ordinal) >= 0;
+    }
 
     public bool IsValid()
     {
@@ -1247,7 +1362,8 @@ public class DeployData
 {
     public WingData wing_py;
     public WingData wing_my;
-    public float sada_angle_deg;
+    // deploy.sada_angle_deg is sent but marked DO NOT USE for the VR project (the flaps are fixed),
+    // so it is deliberately not parsed.
     public AntennaData antenna;
 }
 

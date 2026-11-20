@@ -42,7 +42,7 @@ namespace ParallelCascades.ProceduralShaders.Editor
             tempCamera.targetTexture = renderTexture;
             
             // Lighting setup
-            Light[] sceneLights = Object.FindObjectsByType<Light>();
+            Light[] sceneLights = Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
             foreach (var light in sceneLights)
             {
                 light.enabled = false;

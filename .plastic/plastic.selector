@@ -1,0 +1,3 @@
+repository "GNG1103/GNG1103@3574462698878@cloud"
+  path "/"
+    smartbranch "/main"

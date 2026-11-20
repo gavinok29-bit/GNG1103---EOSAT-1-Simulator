@@ -108,14 +108,10 @@ namespace ParallelCascades.ProceduralPlanetGenerationCommon.PostProcessing
         
         private static void ExecuteMainPass(RasterCommandBuffer cmd, RTHandle sourceTexture, Material material)
         {
-            s_SharedPropertyBlock.Clear();
-            if (sourceTexture != null)
-                s_SharedPropertyBlock.SetTexture(Shader.PropertyToID("_BlitTexture"), sourceTexture);
-
-            // We need to set the "_BlitScaleBias" uniform for user materials with shaders relying on core Blit.hlsl to work
-            s_SharedPropertyBlock.SetVector(Shader.PropertyToID("_BlitScaleBias"), new Vector4(1, 1, 0, 0));
-
-            cmd.DrawProcedural(Matrix4x4.identity, material, 0, MeshTopology.Triangles, 3, 1, s_SharedPropertyBlock);
+            // EOSAT-1 fix: Blitter draws once per eye in a VR headset (single-pass instanced).
+            // The old DrawProcedural(..., instanceCount 1) only drew the glow into one eye, so the
+            // Sun's glow didn't line up with the Sun in the headset.
+            Blitter.BlitTexture(cmd, sourceTexture, new Vector4(1, 1, 0, 0), material, 0);
         }
     }
 }

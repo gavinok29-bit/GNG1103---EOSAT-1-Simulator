@@ -9,6 +9,8 @@ using UnityEngine.XR;
 //  Desktop:  WASD / arrow keys = walk,  hold right mouse + drag = look around.
 //  Uses the XR Origin's CharacterController, so the platform's border walls stop you
 //  and gravity keeps you on the floor. Put this on the XR Origin (the setup menu does).
+//  In a headset the body follows your head, so walking or leaning into a wall in your real
+//  room would put you inside it: the whole rig is pushed back out instead.
 // =====================================================================================
 
 public class PlatformLocomotion : MonoBehaviour
@@ -73,6 +75,36 @@ public class PlatformLocomotion : MonoBehaviour
         float h = Mathf.Clamp(head.y, 1.0f, 2.3f);
         body.height = h;
         body.center = new Vector3(head.x, h * 0.5f + body.skinWidth, head.z);
+        PushOutOfWalls();
+    }
+
+    // Moving the capsule's centre doesn't collide, so check for overlaps and slide the rig back out
+    // (sideways only: the floor is gravity's job).
+    readonly Collider[] overlaps = new Collider[16];
+
+    void PushOutOfWalls()
+    {
+        float scale = transform.lossyScale.x;
+        Vector3 c = transform.TransformPoint(body.center);
+        float r = body.radius * scale;
+        float half = Mathf.Max(0f, body.height * 0.5f * scale - r);
+        Vector3 up = transform.up * half;
+        int mask = 0;                                                  // the layers this body collides with
+        for (int l = 0; l < 32; l++) if (!Physics.GetIgnoreLayerCollision(gameObject.layer, l)) mask |= 1 << l;
+        int n = Physics.OverlapCapsuleNonAlloc(c + up, c - up, r, overlaps, mask, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < n; i++)
+        {
+            Collider other = overlaps[i];
+            if (other == body || other.transform.IsChildOf(transform)) continue;
+            Vector3 dir; float dist;
+            if (!Physics.ComputePenetration(body, transform.position, transform.rotation,
+                                            other, other.transform.position, other.transform.rotation, out dir, out dist))
+                continue;
+            if (Mathf.Abs(dir.y) > 0.7f) continue;            // floor / ceiling
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 1e-6f) continue;
+            transform.position += dir.normalized * dist;
+        }
     }
 
     void Update()

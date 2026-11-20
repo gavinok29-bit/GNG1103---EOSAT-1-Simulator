@@ -111,6 +111,40 @@ public static class Loc
         { "panel_events",    new[] { "EVENTS & SATELLITE",               "ÉVÉNEMENTS ET SATELLITE" } },
         { "panel_time",      new[] { "TIMING & PLAYBACK",                "TEMPS ET LECTURE" } },
         { "panel_map",       new[] { "GROUND TRACK",                     "TRACE AU SOL" } },
+        { "panel_power",     new[] { "POWER",                            "ÉNERGIE" } },
+
+        // power panel (PowerFeed, POWER DATA setting)
+        { "pw_src_live",     new[] { "Channel 2: live power data",       "Canal 2 : données d'énergie en direct" } },
+        { "pw_src_file",     new[] { "Channel 2: power data in this recording", "Canal 2 : données d'énergie de l'enregistrement" } },
+        { "pw_src_est",      new[] { "ESTIMATE from channel 1 (no channel 2 data)", "ESTIMATION à partir du canal 1 (pas de canal 2)" } },
+        { "pw_waiting",      new[] { "connected to {0}, waiting for frames", "connecté à {0}, en attente de trames" } },
+        { "pw_no_ch2",       new[] { "no channel 2 at {0}, retrying",   "pas de canal 2 à {0}, nouvel essai" } },
+        { "pw_none",         new[] { "No data yet",                      "Pas encore de données" } },
+        { "h_pw_now",        new[] { "Now",                              "Maintenant" } },
+        { "pw_gen_used",     new[] { "generated {0} W    used {1} W",    "produit {0} W    consommé {1} W" } },
+        { "pw_net",          new[] { "net {0} W",                        "bilan {0} W" } },
+        { "pw_charging",     new[] { "CHARGING",                         "EN CHARGE" } },
+        { "pw_discharging",  new[] { "DISCHARGING",                      "EN DÉCHARGE" } },
+        { "h_pw_battery",    new[] { "Battery and bus",                  "Batterie et bus" } },
+        { "pw_batt",         new[] { "{0} V   {1} A   {2} °C",            "{0} V   {1} A   {2} °C" } },
+        { "pw_bus",          new[] { "bus {0} V",                        "bus {0} V" } },
+        { "pw_shed",         new[] { "LOAD SHEDDING stage {0}",          "DÉLESTAGE niveau {0}" } },
+        { "pw_shed_none",    new[] { "no load shedding",                 "aucun délestage" } },
+        { "pw_strings",      new[] { "solar strings  A {0}   B {1}",     "chaînes solaires  A {0}   B {1}" } },
+        { "pw_on",           new[] { "ON",                               "ACTIVE" } },
+        { "pw_off",          new[] { "OFF",                              "COUPÉE" } },
+        { "pw_batt_na",      new[] { "battery, bus and strings: channel 2 only", "batterie, bus et chaînes : canal 2 seulement" } },
+        { "h_pw_sources",    new[] { "Where it comes from",              "Provenance" } },
+        { "pw_flaps",        new[] { "flaps   +Y {0} W   -Y {1} W",      "panneaux   +Y {0} W   -Y {1} W" } },
+        { "pw_faces",        new[] { "body faces (W)  +X {0}  -X {1}  +Y {2}  -Y {3}  +Z {4}  -Z {5}",
+                                     "faces (W)  +X {0}  -X {1}  +Y {2}  -Y {3}  +Z {4}  -Z {5}" } },
+        { "pw_graph_hint",   new[] { "6: show the power history graph",  "6 : afficher l'historique de l'énergie" } },
+        { "pg_gen",          new[] { "generated",                        "produit" } },
+        { "pg_used",         new[] { "used",                             "consommé" } },
+        { "pg_soc",          new[] { "battery %",                        "batterie %" } },
+        { "pg_eclipse",      new[] { "shaded: eclipse",                  "ombré : éclipse" } },
+        { "pg_now",          new[] { "now",                              "maintenant" } },
+        { "pg_empty",        new[] { "collecting data...",               "collecte des données..." } },
         { "map_info",        new[] { "LAT {0}   LON {1}   ALT {2} km",   "LAT {0}   LON {1}   ALT {2} km" } },
         { "map_legend",      new[] {
             "<color=#FFFFFF>Spacecraft</color>    <color=#4DA6FF>Ground station</color>    <color=#66FF80>Connected</color>    " +
@@ -143,7 +177,6 @@ public static class Loc
         { "e_no_contact",    new[] { "no ground contact",                "pas de contact sol" } },
         { "e_wing",          new[] { "{0} solar wing  {1}  ({2}%)",      "panneau {0}  {1}  ({2} %)" } },
         { "e_antenna",       new[] { "antenna  {0}  (switch says {1})",  "antenne  {0}  (capteur : {1})" } },
-        { "e_sada",          new[] { "solar array angle  {0}°",          "angle des panneaux  {0}°" } },
         { "e_in",            new[] { "(in {0} s)",                       "(dans {0} s)" } },
         { "e_none",          new[] { "no events yet",                    "aucun événement" } },
 
@@ -177,20 +210,20 @@ public static class Loc
         { "tut_title",       new[] { "TUTORIAL",                         "TUTORIEL" } },
         { "tut_body",        new[] {
             "Full tutorial coming soon. Quick reference:\n\n" +
-            "Hold A + right stick  choose a camera\n" +
-            "Right stick  orbit or look around\n" +
-            "Left stick  zoom;  flick left/right = previous/next event\n" +
-            "Triggers  slower / faster      Grips  skip -60 s / +60 s\n" +
-            "Y  pause      B  Sun/Earth lines      X  info panels\n" +
-            "Right stick click  velocity arrow\n" +
+            "Hold B + point the right laser, let go of B  choose a camera\n" +
+            "Left stick  orbit around / look up and down;  click = camera home\n" +
+            "Left grip / right grip  zoom in / out\n" +
+            "Right stick left/right  slower / faster;  up/down = next/previous event\n" +
+            "A  pause / play, accept      X  info panels (hold = home)\n" +
+            "Y  Sun/Earth lines (hold = velocity arrow)      Triggers  skip -60 s / +60 s; on a panel: move it\n" +
             "Menu button  pause menu (settings, keybinds, back to this screen)",
             "Le tutoriel complet arrive bientôt. Aide-mémoire :\n\n" +
-            "Maintenir A + joystick droit  choisir une caméra\n" +
-            "Joystick droit  tourner autour / regarder\n" +
-            "Joystick gauche  zoom;  vers la gauche/droite = événement préc./suiv.\n" +
-            "Gâchettes  plus lent / plus rapide      Poignées  saut -60 s / +60 s\n" +
-            "Y  pause      B  lignes Soleil/Terre      X  panneaux d'info\n" +
-            "Clic joystick droit  flèche de vitesse\n" +
+            "Maintenir B + viser avec le laser droit, relâcher B  choisir une caméra\n" +
+            "Joystick gauche  tourner autour / regarder en haut et en bas;  clic = position de départ\n" +
+            "Poignée gauche / droite  zoom avant / arrière\n" +
+            "Joystick droit gauche/droite  plus lent / plus rapide;  haut/bas = événement suiv./préc.\n" +
+            "A  pause / lecture, valider      X  panneaux d'info (maintenir = à leur place)\n" +
+            "Y  lignes Soleil/Terre (maintenir = flèche de vitesse)      Gâchettes  saut -60 s / +60 s; sur un panneau : le déplacer\n" +
             "Bouton menu  menu pause (paramètres, touches, retour à cet écran)" } },
         { "waiting",         new[] { "waiting for data...",              "en attente de données..." } },
 
@@ -202,14 +235,16 @@ public static class Loc
         { "pause_mainmenu",  new[] { "MAIN MENU",                        "MENU PRINCIPAL" } },
         { "pause_note_file", new[] { "The recording is paused",          "L'enregistrement est en pause" } },
         { "pause_note_live", new[] { "Live data keeps running",          "Les données en direct continuent" } },
-        { "pause_hint",      new[] { "Trigger or left click: select     Menu button / Esc: back",
-                                     "Gâchette ou clic gauche : choisir     Bouton menu / Échap : retour" } },
+        { "pause_hint",      new[] { "Trigger, A or left click: select     Menu button / Esc: back",
+                                     "Gâchette, A ou clic gauche : choisir     Bouton menu / Échap : retour" } },
         { "pause_tutorial_note", new[] { "Restarts the simulation as the guided tour",
                                          "Relance la simulation en visite guidée" } },
         { "pause_show_keyboard", new[] { "SHOW KEYBOARD",                "VOIR LE CLAVIER" } },
         { "pause_show_vr",   new[] { "SHOW VR HEADSET",                  "VOIR LE CASQUE RV" } },
         { "pause_info_std",  new[] { "PANEL INFO: STANDARD",             "INFO DES PANNEAUX : STANDARD" } },
         { "pause_info_adv",  new[] { "PANEL INFO: ADVANCED",             "INFO DES PANNEAUX : AVANCÉE" } },
+        { "pause_power_on",  new[] { "POWER DATA: ON",                   "DONNÉES D'ÉNERGIE : ACTIVÉES" } },
+        { "pause_power_off", new[] { "POWER DATA: OFF",                  "DONNÉES D'ÉNERGIE : DÉSACTIVÉES" } },
 
         // ---- mission control room ---------------------------------------------------
         { "mc_title",        new[] { "EOSAT-1 MISSION CONTROL",          "CENTRE DE CONTRÔLE EOSAT-1" } },
@@ -226,6 +261,11 @@ public static class Loc
         { "mc_pause",        new[] { "PAUSE",                            "PAUSE" } },
         { "mc_slower",       new[] { "SLOWER",                           "PLUS LENT" } },
         { "mc_faster",       new[] { "FASTER",                           "PLUS VITE" } },
+        { "mc_power_title",  new[] { "POWER",                            "ÉNERGIE" } },
+        { "mc_power_off",    new[] { "Power data is off.\nSETTINGS > POWER DATA: ON",
+                                     "Les données d'énergie sont désactivées.\nPARAMÈTRES > DONNÉES D'ÉNERGIE : ACTIVÉES" } },
+        { "mc_graph_show",   new[] { "POWER GRAPH",                      "GRAPHIQUE" } },
+        { "mc_graph_hide",   new[] { "HIDE GRAPH",                       "MASQUER" } },
 
         // ---- cameras (VRViewRig / CameraWheel) -------------------------------------
         { "cam_free",        new[] { "FREE CAMERA",                      "CAMÉRA LIBRE" } },
@@ -235,10 +275,51 @@ public static class Loc
         { "cam_panelsfixed", new[] { "PANELS FIXED",                     "FIXE PANNEAUX" } },
         { "cam_current",     new[] { "(current)",                        "(actuelle)" } },
         { "cam_wheel_title", new[] { "CAMERA",                           "CAMÉRA" } },
-        { "cam_wheel_hint_vr",   new[] { "Tilt the right stick, then let go of A",
-                                         "Inclinez le joystick droit, puis relâchez A" } },
+        { "cam_wheel_hint_vr",   new[] { "Point the right controller at a camera, then let go of B (or press A)",
+                                         "Visez une caméra avec la manette droite, puis relâchez B (ou appuyez sur A)" } },
         { "cam_wheel_hint_keys", new[] { "Move the mouse, then let go of E",
                                          "Bougez la souris, puis relâchez E" } },
+
+        // ---- controller button labels (ControllerVisuals: look at a controller) ----
+        { "ctl_r_a",         new[] { "A  pause / play, accept",          "A  pause / lecture, valider" } },
+        { "ctl_r_b",         new[] { "B (hold)  camera wheel",           "B (maintenir)  roue des caméras" } },
+        { "ctl_r_stick",     new[] { "Stick  < > speed   ^ v events   press: home",
+                                     "Joystick  < > vitesse   ^ v événements   appui : départ" } },
+        { "ctl_r_trigger",   new[] { "Trigger  skip +60 s (on a panel: move it)", "Gâchette  avancer de 60 s (sur un panneau : le déplacer)" } },
+        { "ctl_r_grip",      new[] { "Grip  zoom out",                   "Poignée  zoom arrière" } },
+        { "ctl_l_x",         new[] { "X  info panels (hold: home)",      "X  panneaux d'info (maintenir : place)" } },
+        { "ctl_l_y",         new[] { "Y  Sun/Earth lines (hold: velocity)", "Y  lignes Soleil/Terre (maintenir : vitesse)" } },
+        { "ctl_l_stick",     new[] { "Stick  orbit / look   press: home", "Joystick  tourner / regarder   appui : départ" } },
+        { "ctl_l_menu",      new[] { "Menu  pause menu",                 "Menu  menu pause" } },
+        { "ctl_l_trigger",   new[] { "Trigger  skip -60 s (on a panel: move it)", "Gâchette  reculer de 60 s (sur un panneau : le déplacer)" } },
+        { "ctl_l_grip",      new[] { "Grip  zoom in",                    "Poignée  zoom avant" } },
+        { "mc_settings",     new[] { "SETTINGS",                         "PARAMÈTRES" } },
+
+        // ---- voice control (VoiceControl) ------------------------------------------
+        { "pause_voice_on",  new[] { "VOICE (HEADSET): ON",              "VOIX (CASQUE) : ACTIVÉE" } },
+        { "pause_voice_off", new[] { "VOICE (HEADSET): OFF",             "VOIX (CASQUE) : DÉSACTIVÉE" } },
+        { "pause_voice_na",  new[] { "VOICE: NOT AVAILABLE",             "VOIX : INDISPONIBLE" } },
+        { "voice_no_mic",    new[] { "Voice: no headset microphone found. Make the headset mic the Windows default input.",
+                                     "Voix : micro du casque introuvable. Choisissez-le comme entrée par défaut dans Windows." } },
+        { "voice_listening", new[] { "Listening... say a command",       "J'écoute... dites une commande" } },
+        { "voice_heard",     new[] { "Voice: {0}",                       "Voix : {0}" } },
+        { "voice_help",      new[] { "Say \"{0}\", then: speed up, slow down, skip forward, skip back, pause, play, next event, go to mission control, free / onboard camera, zoom in / out, camera home, show / hide panels, open settings",
+                                     "Dites « {0} », puis : plus vite, plus lent, avancer, reculer, pause, lecture, événement suivant, centre de contrôle, caméra libre / de bord, zoom avant / arrière, recentrer, paramètres" } },
+
+        // ---- recordings list (RecordingPicker / RecordingLibrary) -------------------
+        { "rec_title",       new[] { "RECORDINGS",                       "ENREGISTREMENTS" } },
+        { "rec_hint",        new[] { "Pick the recording RECORDED FILE plays. Live sessions are saved here automatically.",
+                                     "Choisissez l'enregistrement à lire. Les sessions en direct sont enregistrées ici automatiquement." } },
+        { "rec_builtin",     new[] { "Built-in sample",                  "Exemple intégré" } },
+        { "rec_builtin_when",new[] { "built in",                         "intégré" } },
+        { "rec_live",        new[] { "Live session",                     "Session en direct" } },
+        { "rec_length",      new[] { "{0}, {1} frames",                  "{0}, {1} images" } },
+        { "rec_not_scanned", new[] { "not read yet",                     "pas encore lu" } },
+        { "rec_no_events",   new[] { "No important events found",        "Aucun événement important" } },
+        { "rec_more",        new[] { "+{0} more",                        "+{0} autres" } },
+        { "rec_selected",    new[] { "PLAYING",                          "CHOISI" } },
+        { "rec_folder",      new[] { "OPEN FOLDER",                      "OUVRIR LE DOSSIER" } },
+        { "rec_playing",     new[] { "Recording: {0}  ·  + to change",   "Enregistrement : {0}  ·  + pour changer" } },
 
         // ---- standard panel info --------------------------------------------------
         { "h_position",      new[] { "Position",                         "Position" } },
@@ -301,6 +382,9 @@ public static class Loc
 
         // ---- tumble warning ------------------------------------------------------
         { "warn_title",      new[] { "TUMBLING DETECTED",                "CULBUTE DÉTECTÉE" } },
+        { "warn_jam_title",  new[] { "ANTENNA JAMMED",                   "ANTENNE COINCÉE" } },
+        { "warn_jam_sub",    new[] { "The antenna did not deploy fully.\nSee the Events panel.",
+                                     "L'antenne ne s'est pas déployée complètement.\nVoir le panneau des événements." } },
         { "warn_blur",       new[] { "View blurred to prevent motion sickness",
                                      "Vue floutée pour éviter le mal des transports" } },
         { "warn_ff",         new[] { "Fast-forwarding x{0}",             "Avance rapide x{0}" } },
@@ -327,13 +411,16 @@ public static class Loc
         { "ev_wing_start",   new[] { "{0} solar wing deploying",         "Déploiement du panneau solaire {0}" } },
         { "ev_wing_done",    new[] { "{0} solar wing deployed",          "Panneau solaire {0} déployé" } },
         { "ev_wing_state",   new[] { "{0} solar wing: {1}",              "Panneau solaire {0} : {1}" } },
-        { "ev_sada",         new[] { "Solar arrays start tracking the Sun", "Les panneaux commencent à suivre le Soleil" } },
         { "ev_ecl_in",       new[] { "Eclipse begins",                   "Début de l'éclipse" } },
         { "ev_ecl_out",      new[] { "Eclipse ends",                     "Fin de l'éclipse" } },
         { "ev_aos",          new[] { "Contact with {0}",                 "Contact avec {0}" } },
         { "ev_los",          new[] { "Contact lost ({0})",               "Fin du contact ({0})" } },
         { "ev_tumble_start", new[] { "Tumbling starts",                  "Début de la culbute" } },
         { "ev_tumble_end",   new[] { "Tumbling stops",                   "Fin de la culbute" } },
+        { "ev_loadshed",     new[] { "Load shedding stage {0}",          "Délestage niveau {0}" } },
+        { "ev_loadshed_off", new[] { "Load shedding ends",               "Fin du délestage" } },
+        { "ev_string_off",   new[] { "Solar string {0} lost",            "Chaîne solaire {0} perdue" } },
+        { "ev_string_on",    new[] { "Solar string {0} back",            "Chaîne solaire {0} rétablie" } },
 
         // ---- simulator state codes shown to the reader ------------------------
         { "state_STOWED",    new[] { "STOWED",                           "REPLIÉ" } },

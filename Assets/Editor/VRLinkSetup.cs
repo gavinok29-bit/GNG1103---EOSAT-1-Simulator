@@ -161,16 +161,17 @@ public static class VRLinkSetup
             "Created / updated: VR Rig, Satellite Info Panel, Sun-Earth Indicators, Playback Controller, Tumble Comfort Warning\n" +
             "Turned off: " + (turnedOff.Count > 0 ? string.Join(", ", turnedOff) : "nothing") + "\n\n" +
             "Controls (headset / keyboard):\n" +
-            "  switch onboard/orbit view   A / E\n" +
-            "  orbit or look around        right stick / right-mouse drag or WASD\n" +
-            "  zoom (orbit view)           left stick up-down / mouse wheel or Q,Z\n" +
-            "  Sun/Earth dotted lines      B / L\n" +
-            "  info panel                  X / I\n" +
-            "  recenter                    left stick click / C\n" +
-            "  pause / play                Y / Space\n" +
-            "  faster / slower             right / left trigger / = and -\n" +
-            "  skip +60 s / -60 s          right / left grip / Right and Left arrows\n" +
-            "  next / previous event       left stick flick right / left / N and P\n" +
+            "  camera wheel                hold B + point right laser / hold E\n" +
+            "  orbit or look around        left stick / right-mouse drag or WASD\n" +
+            "  zoom in / out               left grip / right grip / mouse wheel or Q,Z\n" +
+            "  camera home position        click a thumbstick / C\n" +
+            "  Sun/Earth lines (velocity)  Y (hold Y) / L (V)\n" +
+            "  info panel (home)           X (hold X) / I (H)\n" +
+            "  move a panel                point + hold trigger / left-click drag\n" +
+            "  pause / play, accept        A / Space\n" +
+            "  faster / slower             right stick right / left / = and -\n" +
+            "  next / previous event       right stick up / down / N and P\n" +
+            "  skip +60 s / -60 s          right / left trigger / Right and Left arrows\n" +
             "  English <-> French          left menu button / F\n\n" +
             "Speed, skips and events need VRLink Source = NdjsonFile.\n" +
             "Press Ctrl+S to save the scene.";

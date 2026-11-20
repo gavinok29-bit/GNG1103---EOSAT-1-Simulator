@@ -53,7 +53,7 @@ namespace ParallelCascades.ProceduralPlanetGenerationCommon.Runtime
 
         private void SetBodyScale()
         {
-            ObjectScale = transform.localScale.x;
+            ObjectScale = transform.lossyScale.x;   // EOSAT-1 fix: world size, also when the body has a scaled parent
         }
 
         protected abstract void UpdateMaterial();

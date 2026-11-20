@@ -223,18 +223,20 @@ public partial class TutorialController : MonoBehaviour   // the step texts are 
         Quad("Screenshot", new Vector3(0f, 0.5f, 0f), new Vector2(w, h), screenMat);
         if (LeanSkin.Available)   // Lean GUI look: rounded frame and caption card
             LeanSkin.Card(ui, "Frame", new Vector3(0f, 0.5f, 0.01f), new Vector2(w + 0.08f, h + 0.08f),
-                          new Color(0.03f, 0.06f, 0.11f, 1f), new Color(0.35f, 0.75f, 1f), 0.05f, true, 19);
+                          new Color(0.03f, 0.06f, 0.11f, 1f), new Color(0.35f, 0.75f, 1f), 0.05f, true, 19, false, false);   // keeps the rounded look
         else
             Quad("Frame", new Vector3(0f, 0.5f, 0.01f), new Vector2(w + 0.06f, h + 0.06f), Unlit(new Color(0.35f, 0.75f, 1f)));
 
         // text shown on the screen for the controls pages
         pageText = Text("Page", new Vector3(0f, 0.5f, -0.01f), new Vector2(w * 0.9f, h * 0.88f), 6f, TextAlignmentOptions.TopLeft);
         pageText.color = Color.white;
+        pageText.textWrappingMode = TextWrappingModes.NoWrap;   // the controls pages: one line per row
+        pageText.lineSpacing = 14f;
 
         // caption under the screen
         float ch = 1.0f, cy = 0.5f - h / 2f - 0.08f - ch / 2f;
         if (LeanSkin.Available)
-            LeanSkin.Card(ui, "Caption Card", new Vector3(0f, cy, 0f), new Vector2(w, ch), new Color(0.03f, 0.06f, 0.11f, 0.97f), highlightColor, 0.05f, true, 19);
+            LeanSkin.Card(ui, "Caption Card", new Vector3(0f, cy, 0f), new Vector2(w, ch), new Color(0.03f, 0.06f, 0.11f, 0.97f), highlightColor, 0.05f, true, 19, false, false);   // keeps the rounded look
         else
         {
             Quad("Caption Card", new Vector3(0f, cy, 0f), new Vector2(w, ch), Unlit(new Color(0.03f, 0.06f, 0.11f)));
@@ -534,50 +536,62 @@ public partial class TutorialController : MonoBehaviour   // the step texts are 
     //  Controls pages
     // ---------------------------------------------------------------------------------
 
-    static string Row(string what, string how) { return what + "<pos=48%><color=#FFD040>" + how + "</color>\n"; }
+    // Two columns, one line per row: the text is never wrapped, so auto-size shrinks it until the
+    // longest row fits the box, and nothing (French especially) runs into the other column.
+    // The texts showing these pages use NoWrap and extra line spacing (PauseMenu, the tour page).
+    static string Row(string what, string how)
+    {
+        return what + "<pos=45%><color=#FFD040>" + how + "</color>\n";
+    }
 
     public static string PageVr(bool fr)
     {
         if (fr)
             return "<size=130%><b>COMMANDES : CASQUE RV</b></size>\n\n" +
                    Row("Regarder autour", "Tournez la tête") +
-                   Row("Choisir une caméra (roue)", "Maintenir A + joystick droit, relâcher A") +
-                   Row("Tourner autour du satellite", "Joystick droit") +
-                   Row("Zoom avant / arrière", "Joystick gauche haut / bas") +
-                   Row("Événement précédent / suivant", "Joystick gauche vers la gauche / droite") +
-                   Row("Pause / lecture", "Y (manette gauche)") +
-                   Row("Plus lent / plus rapide", "Gâchette gauche / droite (index)") +
-                   Row("Reculer / avancer de 60 s", "Poignée gauche / droite (majeur)") +
-                   Row("Lignes Soleil et Terre", "B (manette droite)") +
+                   Row("Choisir une caméra (roue)", "Maintenir B, viser, relâcher B") +
+                   Row("Tourner autour du satellite", "Joystick gauche gauche / droite") +
+                   Row("Passer dessus / dessous (sans limite)", "Joystick gauche haut / bas") +
+                   Row("Zoom avant / arrière", "Poignée gauche / poignée droite") +
+                   Row("Caméra à sa position de départ", "Appuyer sur un joystick") +
+                   Row("Pause / lecture, valider", "A (manette droite)") +
+                   Row("Plus lent / plus rapide", "Joystick droit gauche / droite") +
+                   Row("Événement suivant / précédent", "Joystick droit haut / bas") +
+                   Row("Lignes Soleil et Terre", "Y (manette gauche)") +
+                   Row("Flèche de vitesse", "Maintenir Y") +
                    Row("Panneaux d'information", "X (manette gauche)") +
-                   Row("Déplacer un panneau", "Viser le panneau + maintenir la poignée") +
+                   Row("Reculer / avancer de 60 s", "Gâchette gauche / droite") +
+                   Row("Déplacer un panneau", "Viser le panneau + maintenir la gâchette") +
                    Row("Panneaux à leur place", "Maintenir X") +
-                   Row("Centre de contrôle", "Viser le bouton sur le satellite + gâchette") +
-                   Row("Recentrer la vue", "Appuyer sur le joystick gauche") +
-                   Row("Menu pause (paramètres, menu principal)", "Bouton menu (manette gauche)");
+                   Row("Centre de contrôle", "Viser le bouton du satellite + gâchette / A") +
+                   Row("Commandes vocales", "Dites « ordinateur », puis p. ex. « plus vite » (« aide »)") +
+                   Row("Menu pause", "Bouton menu (manette gauche)");
         return "<size=130%><b>CONTROLS: VR HEADSET</b></size>\n\n" +
                Row("Look around", "Turn your head") +
-               Row("Choose a camera (wheel)", "Hold A + right stick, let go of A") +
-               Row("Fly around the satellite", "Right thumbstick") +
-               Row("Zoom in / out", "Left thumbstick up / down") +
-               Row("Previous / next event", "Left thumbstick flick left / right") +
-               Row("Pause / play", "Y (left controller)") +
-               Row("Slower / faster", "Left / right trigger (index finger)") +
-               Row("Jump back / ahead 60 s", "Left / right grip (middle finger)") +
-               Row("Sun and Earth lines", "B (right controller)") +
+               Row("Choose a camera (wheel)", "Hold B, point, let go of B") +
+               Row("Revolve around the satellite", "Left thumbstick left / right") +
+               Row("Go over / under it (no limit)", "Left thumbstick up / down") +
+               Row("Zoom in / out", "Left grip / right grip") +
+               Row("Camera back to home position", "Press either thumbstick down") +
+               Row("Pause / play, accept", "A (right controller)") +
+               Row("Slower / faster", "Right thumbstick left / right") +
+               Row("Next / previous event", "Right thumbstick up / down") +
+               Row("Sun and Earth lines", "Y (left controller)") +
+               Row("Velocity arrow", "Hold Y") +
                Row("Information panels", "X (left controller)") +
-               Row("Move a panel", "Point at it + hold the grip") +
+               Row("Jump back / ahead 60 s", "Left / right trigger") +
+               Row("Move a panel", "Point at it + hold the trigger") +
                Row("Panels back to their places", "Hold X") +
-               Row("Mission control room", "Point at the button on the satellite + trigger") +
-               Row("Re-centre the view", "Press the left thumbstick down") +
-               Row("Pause menu (settings, main menu)", "Menu button (left controller)");
+               Row("Mission control room", "Aim at the satellite's button + trigger / A") +
+               Row("Voice commands", "Say \"computer\", then e.g. \"speed up\" (\"help\" lists them)") +
+               Row("Pause menu", "Menu button (left controller)");
     }
 
     public static string PageKeyboard(bool fr)
     {
         if (fr)
             return "<size=130%><b>COMMANDES : CLAVIER ET SOURIS</b></size>\n\n" +
-                   Row("Regarder / tourner autour", "Clic droit maintenu + glisser, ou W A S D") +
+                   Row("Regarder / tourner autour", "Clic droit + glisser, ou W A S D") +
                    Row("Zoom avant / arrière", "Molette, ou Q / Z") +
                    Row("Choisir une caméra (roue)", "Maintenir E + souris, relâcher E") +
                    Row("Pause / lecture", "Espace") +
@@ -591,7 +605,7 @@ public partial class TutorialController : MonoBehaviour   // the step texts are 
                    Row("Panneaux à leur place", "H") +
                    Row("Centre de contrôle", "Clic gauche sur le bouton du satellite") +
                    Row("Recentrer la vue", "C") +
-                   Row("Menu pause (paramètres, menu principal)", "Échap");
+                   Row("Menu pause", "Échap");
         return "<size=130%><b>CONTROLS: KEYBOARD AND MOUSE</b></size>\n\n" +
                Row("Look / fly around", "Hold right mouse + drag, or W A S D") +
                Row("Zoom in / out", "Mouse wheel, or Q / Z") +
@@ -607,7 +621,7 @@ public partial class TutorialController : MonoBehaviour   // the step texts are 
                Row("Panels back to their places", "H") +
                Row("Mission control room", "Left-click the button on the satellite") +
                Row("Re-centre the view", "C") +
-               Row("Pause menu (settings, main menu)", "Esc");
+               Row("Pause menu", "Esc");
     }
 
     // ---------------------------------------------------------------------------------

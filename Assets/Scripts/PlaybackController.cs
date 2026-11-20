@@ -4,13 +4,16 @@ using UnityEngine.SceneManagement;
 
 // =====================================================================================
 //  PlaybackController — keys and Quest buttons for time control and breakpoints.
+//  All the time controls are on the right controller, so one hand runs the playback.
 //
 //                              Quest controllers               Keyboard
-//    pause / play              Y (left)                        Space
-//    faster / slower           right trigger / left trigger    = or + / - (also numpad)
-//    skip forward / back 60 s  right grip / left grip          Right arrow / Left arrow
-//                              (not while pointing at an info panel: then the grip grabs it)
-//    next / previous event     left stick flick right / left   N or Page Down / P or Page Up
+//    pause / play              A (right)                       Space
+//                              (A presses the MISSION CONTROL button instead while pointing at it)
+//    slower / faster           right stick flick left / right  - / = or + (also numpad)
+//    previous / next event     right stick flick down / up     P or Page Up / N or Page Down
+//    skip back / forward 60 s  left trigger / right trigger    Left arrow / Right arrow
+//                              (not while that hand points at an info panel or the MISSION CONTROL
+//                              button: then the trigger grabs / presses that instead)
 //    restart                   -                               R (Home)
 //  Pause menu (resume, settings, keybinds, back to the intro screen): left menu button (≡) / Esc,
 //  handled by PauseMenu, which also turns this component off while it is open.
@@ -34,32 +37,18 @@ public class PlaybackController : MonoBehaviour
     {
         if (link == null) link = GetComponent<VRLinkClient>();
 
-        pause = Button("Pause", "<Keyboard>/space", "<XRController>{LeftHand}/{SecondaryButton}");
-        faster = Button("Faster", "<Keyboard>/equals", "<Keyboard>/numpadPlus", "<XRController>{RightHand}/{TriggerButton}");
-        slower = Button("Slower", "<Keyboard>/minus", "<Keyboard>/numpadMinus", "<XRController>{LeftHand}/{TriggerButton}");
-        skipFwd = Button("Skip Forward", "<Keyboard>/rightArrow", "<XRController>{RightHand}/{GripButton}");
-        skipBack = Button("Skip Back", "<Keyboard>/leftArrow", "<XRController>{LeftHand}/{GripButton}");
+        pause = Button("Pause", "<Keyboard>/space", "<XRController>{RightHand}/{PrimaryButton}");   // A
+        faster = Button("Faster", "<Keyboard>/equals", "<Keyboard>/numpadPlus");
+        slower = Button("Slower", "<Keyboard>/minus", "<Keyboard>/numpadMinus");
+        skipFwd = Button("Skip Forward", "<Keyboard>/rightArrow", "<XRController>{RightHand}/{TriggerButton}");
+        skipBack = Button("Skip Back", "<Keyboard>/leftArrow", "<XRController>{LeftHand}/{TriggerButton}");
         nextEv = Button("Next Event", "<Keyboard>/n", "<Keyboard>/pageDown");
         prevEv = Button("Previous Event", "<Keyboard>/p", "<Keyboard>/pageUp");
         restart = Button("Restart", "<Keyboard>/r", "<Keyboard>/home");
 
-        flickStick = new InputAction("Event Flick", InputActionType.Value, expectedControlType: "Vector2");
-        flickStick.AddBinding("<XRController>{LeftHand}/{Primary2DAxis}");
-    }
-
-    // A grip pressed while that controller points at an info panel grabs the panel
-    // (SatelliteInfoPanel) instead of skipping time.
-    static bool GripOnPanel(InputAction a, bool right)
-    {
-        return FromController(a) && SatelliteInfoPanel.HandOnPanel(right);
-    }
-
-    // A trigger pressed while that controller points at the satellite's MISSION CONTROL button
-    // presses the button instead; in mission control the triggers click the room's buttons.
-    static bool TriggerTaken(InputAction a, bool right)
-    {
-        if (!FromController(a)) return false;
-        return LaunchSettings.MissionControlMode || MissionControlButton.HandOnButton(right);
+        // Right stick: left / right = slower / faster, down / up = previous / next event.
+        flickStick = new InputAction("Speed Flick", InputActionType.Value, expectedControlType: "Vector2");
+        flickStick.AddBinding("<XRController>{RightHand}/{Primary2DAxis}");
     }
 
     static bool FromController(InputAction a)
@@ -81,27 +70,58 @@ public class PlaybackController : MonoBehaviour
     void OnDisable() { foreach (var a in All) a.Disable(); }
     void OnDestroy() { foreach (var a in All) a.Dispose(); }
 
+    // A is "accept": while the right controller points at something A can press (the MISSION CONTROL
+    // button on the satellite, or the camera wheel is open), it presses that instead of pausing.
+    static bool ATaken(InputAction a)
+    {
+        if (!FromController(a)) return false;
+        if (LaunchSettings.MissionControlMode) return true;   // mission control has its own buttons
+        if (MissionControlButton.HandOnButton(true)) return true;
+        if (CameraWheel.IsOpen) return true;
+        return false;
+    }
+
+    // A trigger only skips when that hand isn't pointing at something the trigger acts on.
+    static bool TriggerTaken(InputAction a, bool right)
+    {
+        if (!FromController(a)) return false;
+        if (LaunchSettings.MissionControlMode) return true;          // the room's buttons
+        if (SatelliteInfoPanel.HandOnPanel(right)) return true;      // grabs the panel
+        if (MissionControlButton.HandOnButton(right)) return true;   // presses the button
+        if (CameraWheel.IsOpen) return true;
+        return false;
+    }
+
     void Update()
     {
         if (link == null) return;
 
-        if (pause.WasPressedThisFrame() && !(LaunchSettings.MissionControlMode && FromController(pause))) link.TogglePause();
-        if (faster.WasPressedThisFrame() && !TriggerTaken(faster, true)) link.Faster();
-        if (slower.WasPressedThisFrame() && !TriggerTaken(slower, false)) link.Slower();
-        if (skipFwd.WasPressedThisFrame() && !LaunchSettings.MissionControlMode && !GripOnPanel(skipFwd, true)) link.SkipForward();
-        if (skipBack.WasPressedThisFrame() && !LaunchSettings.MissionControlMode && !GripOnPanel(skipBack, false)) link.SkipBack();
+        if (pause.WasPressedThisFrame() && !ATaken(pause)) link.TogglePause();
+        if (faster.WasPressedThisFrame()) link.Faster();
+        if (slower.WasPressedThisFrame()) link.Slower();
+        if (skipFwd.WasPressedThisFrame() && !TriggerTaken(skipFwd, true)) link.SkipForward();
+        if (skipBack.WasPressedThisFrame() && !TriggerTaken(skipBack, false)) link.SkipBack();
         if (nextEv.WasPressedThisFrame()) link.NextEvent();
         if (prevEv.WasPressedThisFrame()) link.PreviousEvent();
         if (restart.WasPressedThisFrame()) link.Restart();
 
-        // Left stick flick left / right = previous / next event. Up / down stays zoom (VRViewRig).
+        // Right stick flicks. One step per flick: let the stick come back to the middle to go again.
         Vector2 s = flickStick.ReadValue<Vector2>();
-        if (flickArmed && Mathf.Abs(s.x) > flickThreshold && Mathf.Abs(s.x) > Mathf.Abs(s.y))
+        if (CameraWheel.IsOpen || LaunchSettings.MissionControlMode) s = Vector2.zero;
+        float big = Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.y));
+        if (flickArmed && big > flickThreshold)
         {
             flickArmed = false;
-            if (s.x > 0) link.NextEvent(); else link.PreviousEvent();
+            if (Mathf.Abs(s.x) >= Mathf.Abs(s.y))
+            {
+                if (s.x > 0) link.Faster(); else link.Slower();
+            }
+            else
+            {
+                if (s.y > 0) link.NextEvent(); else link.PreviousEvent();
+            }
         }
-        else if (!flickArmed && Mathf.Abs(s.x) < 0.3f)
+        else if (!flickArmed && big < 0.3f)
         {
             flickArmed = true;
         }

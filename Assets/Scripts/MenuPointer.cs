@@ -6,7 +6,8 @@ using TrackedPoseDriver = UnityEngine.InputSystem.XR.TrackedPoseDriver;
 // =====================================================================================
 //  MenuPointer — point at the intro-screen buttons and click them.
 //
-//  Headset: a laser comes out of each controller; pull that controller's trigger to click.
+//  Headset: a laser comes out of each controller; pull that controller's trigger to click
+//  (or press A on the right controller).
 //  Desktop (no headset): the mouse pointer; left click to press.
 //  It uses ordinary physics raycasts against the buttons' box colliders, so it doesn't
 //  need an EventSystem or XR interactors.
@@ -78,6 +79,7 @@ public class MenuPointer : MonoBehaviour
     {
         var h = new Hand { t = t };
         h.trigger = new InputAction("Menu Select", InputActionType.Button, "<XRController>{" + hand + "}/{TriggerButton}");
+        if (hand == "RightHand") h.trigger.AddBinding("<XRController>{RightHand}/{PrimaryButton}");   // A accepts too
         h.aimPos = new InputAction("Aim Position", InputActionType.Value, "<XRController>{" + hand + "}/pointerPosition",
                                    expectedControlType: "Vector3");
         h.aimRot = new InputAction("Aim Rotation", InputActionType.Value, "<XRController>{" + hand + "}/pointerRotation",
@@ -145,10 +147,9 @@ public class MenuPointer : MonoBehaviour
         MenuButton hit = null;
         Vector3 end = ray.origin + ray.direction * maxDistance;
         RaycastHit info;
-        if (Physics.Raycast(ray, out info, maxDistance, raycastMask, QueryTriggerInteraction.Collide))
+        if (FirstHit(ray, maxDistance, out info, out hit))
         {
             end = info.point;
-            hit = info.collider.GetComponentInParent<MenuButton>();
             h.dot.gameObject.SetActive(true);
             h.dot.position = end;
         }
@@ -171,10 +172,31 @@ public class MenuPointer : MonoBehaviour
         Ray ray = viewCamera.ScreenPointToRay(m.position.ReadValue());
         MenuButton hit = null;
         RaycastHit info;
-        if (Physics.Raycast(ray, out info, 100f, raycastMask, QueryTriggerInteraction.Collide))
-            hit = info.collider.GetComponentInParent<MenuButton>();
+        FirstHit(ray, 100f, out info, out hit);
         SetHover(ref mouseHover, hit);
         if (hit != null && m.leftButton.wasPressedThisFrame) hit.Click();
+    }
+
+    // The nearest button along the ray. Solid room parts (walls, monitor frames) don't block it,
+    // since the buttons sit on them; with no button, the nearest surface (for the laser's end).
+    readonly RaycastHit[] hits = new RaycastHit[32];
+
+    bool FirstHit(Ray ray, float distance, out RaycastHit info, out MenuButton button)
+    {
+        info = default(RaycastHit);
+        button = null;
+        int n = Physics.RaycastNonAlloc(ray, hits, distance, raycastMask, QueryTriggerInteraction.Collide);
+        float bestButton = float.MaxValue, bestAny = float.MaxValue;
+        bool any = false;
+        RaycastHit nearest = default(RaycastHit);
+        for (int i = 0; i < n; i++)
+        {
+            if (hits[i].distance < bestAny) { bestAny = hits[i].distance; nearest = hits[i]; any = true; }
+            MenuButton b = hits[i].collider.GetComponentInParent<MenuButton>();
+            if (b != null && hits[i].distance < bestButton) { bestButton = hits[i].distance; button = b; info = hits[i]; }
+        }
+        if (button == null && any) info = nearest;
+        return any;
     }
 
     static void SetHover(ref MenuButton current, MenuButton next)

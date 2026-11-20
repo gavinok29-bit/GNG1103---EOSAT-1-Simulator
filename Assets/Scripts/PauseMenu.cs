@@ -21,11 +21,15 @@ using TrackedPoseDriver = UnityEngine.InputSystem.XR.TrackedPoseDriver;
 //               MAIN MENU    back to the intro screen (StartingScreen)
 //
 //  Esc / menu button on a sub-page goes back one page; on the first page it resumes.
+//  While open it follows you (walk and turn, it stays in front of you) and is drawn on top of
+//  everything, so it never sinks into the desk, a wall or a panel.
 //  While open, a recorded file is paused and the time controls (PlaybackController) are off.
 //  Live data keeps running: the simulator owns time.
 //
 //  Nothing needs setting up: it creates itself when the simulator scene loads
 //  (any scene with a VRLinkClient), except in tour mode, where TutorialController runs.
+//  In the mission control room it opens from the SETTINGS button on the desk (or Esc / menu
+//  button) in front of the room's camera; the room's own pointer clicks it there.
 // =====================================================================================
 
 [DefaultExecutionOrder(110)]   // after VRViewRig has placed the camera this frame
@@ -54,7 +58,7 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
     readonly Dictionary<Page, GameObject> pages = new Dictionary<Page, GameObject>();
     readonly List<Material> materials = new List<Material>();
     TextMeshPro mainTitle, mainNote, mainHint, settingsTitle, settingsNote, settingsHint, keysText;
-    MenuButton bResume, bSettings, bKeys, bMainMenu, bTutorial, bLanguage, bInfo, bColour, bSettingsBack, bKeysMode, bKeysBack;
+    MenuButton bResume, bSettings, bKeys, bMainMenu, bTutorial, bLanguage, bInfo, bPower, bColour, bVoice, bSettingsBack, bKeysMode, bKeysBack;
 
     bool open, wasPaused, playbackWasEnabled, keysShowVr, leaving;
     Page page;
@@ -76,7 +80,7 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
 
     static void TryCreate()
     {
-        if (LaunchSettings.TutorialMode || LaunchSettings.MissionControlMode || Instance != null) return;
+        if (LaunchSettings.TutorialMode || Instance != null) return;
         var l = FindAnyObjectByType<VRLinkClient>();
         if (l == null) return;
         new GameObject("Pause Menu").AddComponent<PauseMenu>().link = l;
@@ -116,6 +120,22 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         Refresh();
     }
 
+    void LateUpdate()
+    {
+        if (!open || ui == null) return;
+        Follow();
+        DrawOnTop();
+        // In the mission control room only the room's layer is drawn and clicked, so everything
+        // in the menu (including the buttons' skins, built when they first show) goes on it.
+        if (LaunchSettings.MissionControlMode) SetLayer(ui, MissionControl.Layer);
+    }
+
+    static void SetLayer(Transform t, int layer)
+    {
+        if (t.gameObject.layer != layer) t.gameObject.layer = layer;
+        foreach (Transform c in t) SetLayer(c, layer);
+    }
+
     void Update()
     {
         if (leaving || TutorialController.Instance != null) return;
@@ -137,6 +157,7 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         if (playback != null) { playbackWasEnabled = playback.enabled; playback.enabled = false; }
         keysShowVr = XRSettings.isDeviceActive;
         Place();
+        if (LaunchSettings.MissionControlMode) SetLayer(ui, MissionControl.Layer);
         ui.gameObject.SetActive(true);
         if (pointerGo != null) pointerGo.SetActive(true);
         ShowPage(Page.Main);
@@ -172,7 +193,9 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
             case "tutorial": StartTutorial(); break;
             case "language": Loc.Toggle(); break;          // Refresh runs from Loc.Changed
             case "info": InfoSettings.Toggle(); Refresh(); break;
+            case "power": PowerSettings.Toggle(); Refresh(); break;
             case "colour": ColourSettings.Toggle(); Refresh(); break;
+            case "voice": VoiceSettings.Toggle(); Refresh(); break;
             case "keysmode": keysShowVr = !keysShowVr; Refresh(); break;
         }
     }
@@ -185,6 +208,7 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
             return;
         }
         leaving = true;
+        LaunchSettings.MissionControlMode = false;
         SetLabel(bMainMenu, Loc.T("menu_loading"));
         SceneManager.LoadSceneAsync(introScene);
     }
@@ -196,6 +220,13 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         LaunchSettings.TutorialMode = true;
         LaunchSettings.MarkChosen();
         SetLabel(bTutorial, Loc.T("menu_loading"));
+        if (LaunchSettings.MissionControlMode)
+        {
+            // from the mission control room: leave it and start the simulator in tour mode
+            LaunchSettings.MissionControlMode = false;
+            SceneManager.LoadSceneAsync(LaunchSettings.SimulatorScene, LoadSceneMode.Single);
+            return;
+        }
         Scene s = SceneManager.GetActiveScene();
         if (s.buildIndex >= 0) SceneManager.LoadSceneAsync(s.buildIndex);
         else SceneManager.LoadSceneAsync(s.name);
@@ -219,7 +250,10 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         SetLabel(bTutorial, Loc.T("menu_tutorial"));
         SetLabel(bLanguage, Loc.T("menu_language"));
         SetLabel(bInfo, Loc.T(InfoSettings.Advanced ? "pause_info_adv" : "pause_info_std"));
+        SetLabel(bPower, Loc.T(PowerSettings.Enabled ? "pause_power_on" : "pause_power_off"));
         SetLabel(bColour, Loc.T(ColourSettings.ColourBlind ? "pause_colour_cb" : "pause_colour_std"));
+        SetLabel(bVoice, !VoiceSettings.Supported ? Loc.T("pause_voice_na")
+                         : Loc.T(VoiceSettings.Enabled ? "pause_voice_on" : "pause_voice_off"));
         SetLabel(bSettingsBack, Loc.T("menu_back"));
 
         Set(keysText, keysShowVr ? TutorialController.PageVr(fr) : TutorialController.PageKeyboard(fr));
@@ -236,6 +270,8 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
 
     Camera ViewCamera()
     {
+        if (LaunchSettings.MissionControlMode && MissionControl.Instance != null && MissionControl.Instance.playerCamera != null)
+            return MissionControl.Instance.playerCamera;          // the room's camera (the simulator's is off)
         if (rig != null && rig.viewCamera != null) return rig.viewCamera;
         return Camera.main;
     }
@@ -249,8 +285,74 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         ui.SetParent(space, false);
         float s = space != null ? space.lossyScale.x : 1f;
         ui.localScale = s > 1e-6f ? Vector3.one / s : Vector3.one;
-        ui.SetPositionAndRotation(head.position + head.forward * distance - head.up * drop,
-                                  Quaternion.LookRotation(head.forward, head.up));
+        Vector3 pos; Quaternion rot;
+        TargetPose(head, out pos, out rot);
+        ui.SetPositionAndRotation(pos, rot);
+    }
+
+    // Where the menu wants to be: in front of the eyes, a little below eye level, facing you.
+    void TargetPose(Transform head, out Vector3 pos, out Quaternion rot)
+    {
+        float d = LaunchSettings.MissionControlMode ? Mathf.Min(distance, 1.3f) : distance;   // closer than the room's walls
+        pos = head.position + head.forward * d - head.up * drop;
+        rot = Quaternion.LookRotation(head.forward, head.up);
+    }
+
+    [Header("Following you")]
+    [Tooltip("How quickly the open menu catches up when you walk or turn (higher = snappier).")]
+    public float followSpeed = 6f;
+
+    // While open, the menu follows you (smoothly, so small head movements don't shake it): walk and turn
+    // freely and it stays in front of you.
+    void Follow()
+    {
+        Camera cam = ViewCamera();
+        if (cam == null || ui == null) return;
+        Vector3 pos; Quaternion rot;
+        TargetPose(cam.transform, out pos, out rot);
+        float k = 1f - Mathf.Exp(-followSpeed * Time.unscaledDeltaTime);
+        ui.SetPositionAndRotation(Vector3.Lerp(ui.position, pos, k), Quaternion.Slerp(ui.rotation, rot, k));
+    }
+
+    // ---------------------------------------------------------------------------------
+    //  Always on top: the menu is drawn over everything (no sinking into the desk, walls or panels)
+    // ---------------------------------------------------------------------------------
+
+    Material uiOnTop;
+    readonly Dictionary<Material, Material> textOnTop = new Dictionary<Material, Material>();
+    const int ZTestAlways = (int)UnityEngine.Rendering.CompareFunction.Always;
+
+    // Give every image and text in the menu a copy of its material that ignores depth. Run while open,
+    // because the buttons build their skins when they first show.
+    void DrawOnTop()
+    {
+        if (ui == null) return;
+        if (uiOnTop == null)
+        {
+            uiOnTop = new Material(UnityEngine.UI.Graphic.defaultGraphicMaterial) { name = "Pause Menu UI (on top)" };
+            uiOnTop.SetInt("unity_GUIZTestMode", ZTestAlways);
+            materials.Add(uiOnTop);
+        }
+        foreach (UnityEngine.UI.Graphic g in ui.GetComponentsInChildren<UnityEngine.UI.Graphic>(true))
+            if (!(g is TMP_Text) && g.material == g.defaultMaterial) g.material = uiOnTop;
+        foreach (TMP_Text t in ui.GetComponentsInChildren<TMP_Text>(true))
+        {
+            Material src = t.fontSharedMaterial;
+            if (src == null || textOnTop.ContainsValue(src)) continue;
+            Material m;
+            if (!textOnTop.TryGetValue(src, out m))
+            {
+                m = new Material(src) { name = src.name + " (on top)" };
+                m.SetInt("unity_GUIZTestMode", ZTestAlways);
+                if (m.HasProperty("_ZTestMode")) m.SetInt("_ZTestMode", ZTestAlways);
+                textOnTop[src] = m;
+                materials.Add(m);
+            }
+            t.fontSharedMaterial = m;
+        }
+        // the opaque depth quads behind the cards would still be hidden by the room: leave them out
+        foreach (MeshRenderer r in ui.GetComponentsInChildren<MeshRenderer>(true))
+            if (r.name == "Depth Backing" && r.enabled) r.enabled = false;
     }
 
     // ---------------------------------------------------------------------------------
@@ -259,6 +361,7 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
 
     void BuildPointer()
     {
+        if (LaunchSettings.MissionControlMode) return;       // the room's own pointer clicks the menu there
         Camera cam = ViewCamera();
         if (cam == null) { Debug.LogWarning("PauseMenu: no camera found, the menu can't be clicked."); return; }
 
@@ -310,23 +413,27 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         mainHint.color = new Color(0.6f, 0.75f, 0.9f);
 
         // ---- settings page ----
-        p = NewPage(Page.Settings, new Vector2(1.2f, 1.36f));
-        settingsTitle = Text(p, "Title", new Vector3(0f, 0.53f, -0.01f), new Vector2(1.0f, 0.18f), 2.2f, TextAlignmentOptions.Center);
+        p = NewPage(Page.Settings, new Vector2(1.2f, 1.725f));
+        settingsTitle = Text(p, "Title", new Vector3(0f, 0.7125f, -0.01f), new Vector2(1.0f, 0.18f), 2.2f, TextAlignmentOptions.Center);
         settingsTitle.color = titleColor; settingsTitle.fontStyle = FontStyles.Bold;
-        bTutorial = Button(p, "tutorial", new Vector3(0f, 0.36f, 0f), BtnW);
-        settingsNote = Text(p, "Tutorial Note", new Vector3(0f, 0.245f, -0.01f), new Vector2(1.0f, 0.06f), 0.6f, TextAlignmentOptions.Center);
+        bTutorial = Button(p, "tutorial", new Vector3(0f, 0.5425f, 0f), BtnW);
+        settingsNote = Text(p, "Tutorial Note", new Vector3(0f, 0.4275f, -0.01f), new Vector2(1.0f, 0.06f), 0.6f, TextAlignmentOptions.Center);
         settingsNote.color = new Color(0.6f, 0.75f, 0.9f);
-        bLanguage = Button(p, "language", new Vector3(0f, 0.12f, 0f), BtnW);
-        bInfo = Button(p, "info", new Vector3(0f, -0.045f, 0f), BtnW);
-        bColour = Button(p, "colour", new Vector3(0f, -0.21f, 0f), BtnW);
-        bSettingsBack = Button(p, "back", new Vector3(0f, -0.395f, 0f), BtnW);
-        settingsHint = Text(p, "Hint", new Vector3(0f, -0.57f, -0.01f), new Vector2(1.1f, 0.07f), 0.5f, TextAlignmentOptions.Center);
+        bLanguage = Button(p, "language", new Vector3(0f, 0.3025f, 0f), BtnW);
+        bInfo = Button(p, "info", new Vector3(0f, 0.1375f, 0f), BtnW);
+        bPower = Button(p, "power", new Vector3(0f, -0.0275f, 0f), BtnW);
+        bColour = Button(p, "colour", new Vector3(0f, -0.1925f, 0f), BtnW);
+        bVoice = Button(p, "voice", new Vector3(0f, -0.3575f, 0f), BtnW);
+        bSettingsBack = Button(p, "back", new Vector3(0f, -0.5425f, 0f), BtnW);
+        settingsHint = Text(p, "Hint", new Vector3(0f, -0.7525f, -0.01f), new Vector2(1.1f, 0.07f), 0.5f, TextAlignmentOptions.Center);
         settingsHint.color = new Color(0.6f, 0.75f, 0.9f);
 
         // ---- keybinds page ----
         p = NewPage(Page.Keybinds, new Vector2(2.1f, 1.46f));
         keysText = Text(p, "Keybinds", new Vector3(0f, 0.08f, -0.01f), new Vector2(1.9f, 1.08f), 3f, TextAlignmentOptions.TopLeft);
         keysText.color = Color.white;
+        keysText.textWrappingMode = TextWrappingModes.NoWrap;   // one line per row; auto-size makes it fit
+        keysText.lineSpacing = 14f;                             // easier to read
         bKeysMode = Button(p, "keysmode", new Vector3(-0.48f, -0.6f, 0f), 0.85f);
         bKeysBack = Button(p, "back", new Vector3(0.48f, -0.6f, 0f), 0.85f);
     }

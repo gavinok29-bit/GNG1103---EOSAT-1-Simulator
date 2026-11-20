@@ -9,11 +9,14 @@ using UnityEngine.XR;
 //  label at the top of the view that says which camera you are in.
 //
 //                     Headset                                  Desktop
-//    open the wheel   hold A (right controller)                hold E
-//    choose           tilt the right thumbstick toward one     move the mouse toward one
-//    switch           let go of A                              let go of E
-//  The wheel opens in the bottom-right corner of the view.
-//  Letting go with nothing highlighted (stick / mouse in the middle) keeps the camera you had.
+//    open the wheel   hold B (right controller)                hold E
+//    choose           point the right controller's laser at    move the mouse toward one
+//                     a slice of the wheel
+//    switch           let go of B (or press A)                 let go of E
+//  In the headset the wheel opens big, straight in front of you, and stays put while it is open.
+//  Each camera owns a whole pie slice, all the way out past the edge of the wheel, so you only
+//  need to point roughly toward it. On desktop the wheel opens in the bottom-right corner.
+//  Letting go with nothing highlighted (pointing at the middle) keeps the camera you had.
 //  While the wheel is open the stick and mouse don't move the camera.
 //
 //  Cameras (VRViewRig): FREE CAMERA, ONBOARD CAMERA, SATELLITE FIXED, SUN FIXED, PANELS FIXED.
@@ -26,11 +29,14 @@ public class CameraWheel : MonoBehaviour
 {
     [Header("Wheel")]
     public float wheelDistance = 1.0f;          // in front of your eyes (units)
-    public float wheelSize = 0.45f;             // across (units)
-    [Tooltip("Headset: how far right / down the wheel sits, in degrees from straight ahead.")]
-    public Vector2 headsetCornerDegrees = new Vector2(18f, -15f);
+    public float wheelSize = 0.45f;             // across (units), desktop
+    public float headsetWheelSize = 0.75f;      // across (units), headset: big, easy to point at
+    [Tooltip("Headset: how far below straight ahead the wheel's centre sits, in degrees.")]
+    public float headsetDropDegrees = 8f;
+    public float laserWidth = 0.006f;
+    public Color laserColor = new Color(0.35f, 0.85f, 1f, 0.9f);
     public float mouseRadiusPixels = 120f;      // mouse movement that reaches the edge of the wheel
-    [Range(0.1f, 0.9f)] public float deadZone = 0.35f;
+    [Range(0.1f, 0.9f)] public float deadZone = 0.25f;   // fraction of the wheel radius: the middle = no change
     public Color tileColor = new Color(0.02f, 0.05f, 0.10f, 0.88f);
     public Color tileHighlight = new Color(0.20f, 0.55f, 0.95f, 0.95f);
     public Color currentColor = new Color(0.45f, 1.00f, 0.55f, 1f);   // text of the camera you are in
@@ -45,9 +51,17 @@ public class CameraWheel : MonoBehaviour
     const int UiLayer = 5;
     const float CanvasPixels = 600f;
 
+    /// <summary>True while the wheel is open (A then picks the camera instead of pausing).</summary>
+    public static bool IsOpen { get; private set; }
+
     VRViewRig rig;
-    InputAction openAction, stickAction;
+    InputAction openAction, acceptAction, aimPos, aimRot, handPos, handRot;
     bool open;
+    Image[] wedges;
+    LineRenderer laser;
+    Material laserMat;
+    Sprite ringSprite;
+    Texture2D ringTexture;
     Vector2 pointer;
     int highlighted = -1;
 
@@ -69,24 +83,35 @@ public class CameraWheel : MonoBehaviour
         rig = GetComponent<VRViewRig>();
         openAction = new InputAction("Camera Wheel", InputActionType.Button);
         openAction.AddBinding("<Keyboard>/e");
-        openAction.AddBinding("<XRController>{RightHand}/{PrimaryButton}");
-        stickAction = new InputAction("Camera Wheel Pick", InputActionType.Value, "<XRController>{RightHand}/{Primary2DAxis}",
-                                      expectedControlType: "Vector2");
+        openAction.AddBinding("<XRController>{RightHand}/{SecondaryButton}");   // B
+        acceptAction = new InputAction("Camera Wheel Accept", InputActionType.Button, "<XRController>{RightHand}/{PrimaryButton}");   // A
+        // Right controller pose, to point at the wheel (aim pose if the controller has one, else grip).
+        aimPos = new InputAction("Wheel Aim Position", InputActionType.Value, "<XRController>{RightHand}/pointerPosition", expectedControlType: "Vector3");
+        aimRot = new InputAction("Wheel Aim Rotation", InputActionType.Value, "<XRController>{RightHand}/pointerRotation", expectedControlType: "Quaternion");
+        handPos = new InputAction("Wheel Hand Position", InputActionType.Value, "<XRController>{RightHand}/devicePosition", expectedControlType: "Vector3");
+        handRot = new InputAction("Wheel Hand Rotation", InputActionType.Value, "<XRController>{RightHand}/deviceRotation", expectedControlType: "Quaternion");
     }
 
-    void OnEnable() { openAction.Enable(); stickAction.Enable(); }
+    InputAction[] Actions { get { return new[] { openAction, acceptAction, aimPos, aimRot, handPos, handRot }; } }
+
+    void OnEnable() { foreach (InputAction a in Actions) a.Enable(); }
 
     void OnDisable()
     {
-        openAction.Disable(); stickAction.Disable();
+        foreach (InputAction a in Actions) a.Disable();
         Close(false);
     }
 
     void OnDestroy()
     {
-        openAction.Dispose(); stickAction.Dispose();
+        foreach (InputAction a in Actions) a.Dispose();
+        IsOpen = false;
         if (wheel != null) Destroy(wheel.gameObject);
         if (indicator != null) Destroy(indicator.gameObject);
+        if (laser != null) Destroy(laser.gameObject);
+        if (laserMat != null) Destroy(laserMat);
+        if (ringSprite != null) Destroy(ringSprite);
+        if (ringTexture != null) Destroy(ringTexture);
     }
 
     void Start()
@@ -94,6 +119,7 @@ public class CameraWheel : MonoBehaviour
         if (rig == null || rig.viewCamera == null) { enabled = false; return; }
         BuildWheel();
         BuildIndicator();
+        BuildLaser();
         wheel.gameObject.SetActive(false);
         shownView = rig.CurrentView;
         rig.ViewChanged += v => flashUntil = Time.unscaledTime + 1.5f;
@@ -104,7 +130,7 @@ public class CameraWheel : MonoBehaviour
         if (wheel == null) return;
         bool paused = PauseMenu.Instance != null && PauseMenu.Instance.IsOpen;
 
-        // the guided tour uses A / E for its own buttons, so the wheel stays shut during it
+        // the guided tour has its own buttons, so the wheel stays shut during it
         bool tour = TutorialController.Instance != null;
         if (!open && openAction.WasPressedThisFrame() && !paused && !tour) Open();
         if (open)
@@ -113,7 +139,8 @@ public class CameraWheel : MonoBehaviour
             else
             {
                 UpdatePointer();
-                if (openAction.WasReleasedThisFrame() || !openAction.IsPressed()) Close(true);
+                if (acceptAction.WasPressedThisFrame() || openAction.WasReleasedThisFrame() || !openAction.IsPressed())
+                    Close(true);
             }
         }
         UpdateIndicator();
@@ -124,22 +151,53 @@ public class CameraWheel : MonoBehaviour
 
     void Open()
     {
-        open = true;
+        open = IsOpen = true;
         pointer = Vector2.zero;
         highlighted = -1;
         rig.InputBlocked = true;
         RefreshWheel();
-        Vector2 c = WheelCorner();
-        Place(wheel, wheelDistance, c.y, c.x);
+        Transform head = rig.viewCamera.transform;
+        wheel.SetParent(head, false);
+        if (XRSettings.isDeviceActive)
+        {
+            // Big and straight ahead, then left in place (in the rig's tracking space, like the
+            // controllers) so turning your head or moving your hand doesn't drag it around.
+            Place(wheel, wheelDistance, -wheelDistance * Mathf.Tan(headsetDropDegrees * Mathf.Deg2Rad), 0f);
+            SetWheelSize(headsetWheelSize);
+            Transform space = head.parent;
+            if (space != null)
+            {
+                Vector3 toWheel = wheel.position - head.position;
+                if (toWheel.sqrMagnitude > 1e-6f) wheel.rotation = Quaternion.LookRotation(toWheel, space.up);   // no head roll
+                wheel.SetParent(space, true);
+            }
+        }
+        else
+        {
+            SetWheelSize(wheelSize);
+            Vector2 c = WheelCorner();
+            Place(wheel, wheelDistance, c.y, c.x);
+        }
         wheel.gameObject.SetActive(true);
+    }
+
+    void SetWheelSize(float size)
+    {
+        float s = wheel.parent != null ? wheel.parent.lossyScale.x : 1f;
+        wheel.localScale = Vector3.one * (size / CanvasPixels) / (s > 1e-6f ? s : 1f);
     }
 
     void Close(bool choose)
     {
         if (!open) return;
-        open = false;
+        open = IsOpen = false;
         if (rig != null) rig.InputBlocked = false;
-        if (wheel != null) wheel.gameObject.SetActive(false);
+        if (laser != null) laser.enabled = false;
+        if (wheel != null)
+        {
+            wheel.gameObject.SetActive(false);
+            if (rig != null && rig.viewCamera != null) wheel.SetParent(rig.viewCamera.transform, false);
+        }
         if (choose && highlighted >= 0)
         {
             VRViewRig.View v = VRViewRig.AllViews[highlighted];
@@ -151,9 +209,31 @@ public class CameraWheel : MonoBehaviour
 
     void UpdatePointer()
     {
+        if (laser != null) laser.enabled = false;
         if (XRSettings.isDeviceActive)
         {
-            pointer = stickAction.ReadValue<Vector2>();
+            pointer = Vector2.zero;
+            Ray ray;
+            if (RightHandRay(out ray))
+            {
+                // Where the laser crosses the wheel's plane, as a fraction of the wheel's radius.
+                var plane = new Plane(-wheel.forward, wheel.position);
+                float d;
+                Vector3 end = ray.GetPoint(3f);
+                if (plane.Raycast(ray, out d) && d < 20f)
+                {
+                    end = ray.GetPoint(d);
+                    Vector3 local = wheel.InverseTransformPoint(end);
+                    pointer = new Vector2(local.x, local.y) / (CanvasPixels * 0.5f);
+                }
+                if (laser != null)
+                {
+                    laser.enabled = true;
+                    laser.widthMultiplier = laserWidth;
+                    laser.SetPosition(0, ray.origin);
+                    laser.SetPosition(1, end);
+                }
+            }
         }
         else if (Mouse.current != null)
         {
@@ -163,6 +243,7 @@ public class CameraWheel : MonoBehaviour
 
         int n = VRViewRig.AllViews.Length;
         int pick = -1;
+        // Outside the middle the whole slice counts, even well past the wheel's edge.
         if (pointer.magnitude >= deadZone)
         {
             // Item 0 at the top, then clockwise.
@@ -171,8 +252,28 @@ public class CameraWheel : MonoBehaviour
         }
         if (pick != highlighted) { highlighted = pick; RefreshWheel(); }
 
-        float r = CanvasPixels * 0.5f * 0.62f;
-        dot.anchoredPosition = Vector2.ClampMagnitude(pointer, 1f) * r;
+        dot.anchoredPosition = Vector2.ClampMagnitude(pointer, 1f) * CanvasPixels * 0.5f;
+    }
+
+    // The right controller's laser in world space. Controllers share the head camera's tracking
+    // space (the camera's parent).
+    bool RightHandRay(out Ray ray)
+    {
+        ray = default(Ray);
+        Transform space = rig.viewCamera.transform.parent;
+        if (space == null) return false;
+        Vector3 p; Quaternion r;
+        if (aimPos.activeControl != null && aimRot.activeControl != null)
+        {
+            p = aimPos.ReadValue<Vector3>(); r = aimRot.ReadValue<Quaternion>();
+        }
+        else if (handPos.activeControl != null && handRot.activeControl != null)
+        {
+            p = handPos.ReadValue<Vector3>(); r = handRot.ReadValue<Quaternion>();
+        }
+        else return false;
+        ray = new Ray(space.TransformPoint(p), (space.rotation * r) * Vector3.forward);
+        return true;
     }
 
     void RefreshWheel()
@@ -182,7 +283,16 @@ public class CameraWheel : MonoBehaviour
             VRViewRig.View v = VRViewRig.AllViews[i];
             bool current = v == rig.CurrentView;
             bool hi = i == highlighted;
-            if (wheel.gameObject.activeInHierarchy)
+            if (wedges[i] != null) wedges[i].color = hi ? WedgeHighlight : WedgeColor;
+            if (LeanSkin.PackButtons)
+            {
+                // GUI-BasicButtonPack: swap to the button colour nearest the highlight / normal colour
+                Sprite s = LeanSkin.ButtonSprite(hi ? tileHighlight : tileColor);
+                if (s != null) tiles[i].sprite = s;
+                if (wheel.gameObject.activeInHierarchy) LeanSkin.Pop(tiles[i].transform, hi ? 1.08f : 1f, 0.15f);
+                else tiles[i].transform.localScale = Vector3.one;
+            }
+            else if (wheel.gameObject.activeInHierarchy)
             {
                 LeanSkin.Fade(tiles[i], hi ? tileHighlight : tileColor, 0.1f);   // LeanTransition
                 LeanSkin.Fade(tileOutlines[i], OutlineColor(hi), 0.1f);
@@ -239,7 +349,7 @@ public class CameraWheel : MonoBehaviour
         Camera cam = rig.viewCamera;
         float d = wheelDistance;
         if (XRSettings.isDeviceActive || cam == null)
-            return new Vector2(d * Mathf.Tan(headsetCornerDegrees.x * Mathf.Deg2Rad), d * Mathf.Tan(headsetCornerDegrees.y * Mathf.Deg2Rad));
+            return new Vector2(0f, -d * Mathf.Tan(headsetDropDegrees * Mathf.Deg2Rad));
         float halfH = d * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
         float halfW = halfH * cam.aspect;
         float half = wheelSize * 0.5f, margin = 0.03f * d;
@@ -267,16 +377,47 @@ public class CameraWheel : MonoBehaviour
         tiles = new Image[n];
         tileOutlines = new Image[n];
         labels = new TextMeshProUGUI[n];
-        float radius = CanvasPixels * 0.5f * 0.62f;
+        wedges = new Image[n];
+        float step = 360f / n;
+
+        // A pie slice behind each camera: the area you point at to choose it.
+        ringSprite = BuildRingSprite(256, 0.24f);
         for (int i = 0; i < n; i++)
         {
-            float a = i * (360f / n) * Mathf.Deg2Rad;                           // 0 = top, clockwise
+            Image w = NewImage(wheel, "Slice " + i, Vector2.zero, new Vector2(CanvasPixels, CanvasPixels), WedgeColor);
+            w.sprite = ringSprite;
+            w.type = Image.Type.Filled;
+            w.fillMethod = Image.FillMethod.Radial360;
+            w.fillOrigin = (int)Image.Origin360.Top;
+            w.fillClockwise = true;
+            w.fillAmount = 1f / n - 0.006f;                                     // thin gap between slices
+            // starts half a slice before the camera's direction (clockwise from the top)
+            w.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -(i * step - step * 0.5f + 0.003f * 360f));
+            wedges[i] = w;
+        }
+
+        float radius = CanvasPixels * 0.5f * 0.62f;
+        Vector2 tileSize = new Vector2(210f, 92f);
+        for (int i = 0; i < n; i++)
+        {
+            float a = i * step * Mathf.Deg2Rad;                                 // 0 = top, clockwise
             Vector2 pos = new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * radius;
-            tiles[i] = NewImage(wheel, "Tile " + i, pos, new Vector2(190f, 78f), tileColor);
-            LeanSkin.MakeRounded(tiles[i], 18f);                          // Lean GUI look
-            tileOutlines[i] = LeanSkin.Decorate(tiles[i], OutlineColor(false), 18f);
-            LeanSkin.Backing(tiles[i].rectTransform, tileColor, new Vector2(190f, 78f), 9f);   // stays sharp while tumbling
-            labels[i] = NewText(tiles[i].transform, "Label", Vector2.zero, new Vector2(180f, 72f), 26f, TextAlignmentOptions.Center);
+            tiles[i] = NewImage(wheel, "Tile " + i, pos, tileSize, tileColor);
+            if (LeanSkin.PackButtons)
+            {
+                LeanSkin.MakeButton(tiles[i], tileColor, tileSize.y);     // GUI-BasicButtonPack button
+                // stays sharp while tumbling; inset so it hides behind the button's rounded ends
+                LeanSkin.Backing(tiles[i].rectTransform, tileColor, tileSize, tileSize.y * 0.3f);
+            }
+            else
+            {
+                LeanSkin.MakeRounded(tiles[i], 18f);                      // Lean GUI look
+                tileOutlines[i] = LeanSkin.Decorate(tiles[i], OutlineColor(false), 18f);
+                LeanSkin.Backing(tiles[i].rectTransform, tileColor, tileSize, 9f);   // stays sharp while tumbling
+            }
+            // well inside the rounded corners, so even long names (ONBOARD CAMERA) stay in the tile
+            labels[i] = NewText(tiles[i].transform, "Label", Vector2.zero, tileSize - new Vector2(36f, 18f), 22f, TextAlignmentOptions.Center);
+            labels[i].lineSpacing = -4f;
         }
 
         Image centre = NewImage(wheel, "Centre", Vector2.zero, new Vector2(150f, 150f), new Color(0.02f, 0.05f, 0.10f, 0.7f));
@@ -287,12 +428,52 @@ public class CameraWheel : MonoBehaviour
         wheelTitle = NewText(wheel, "Title", Vector2.zero, new Vector2(140f, 60f), 24f, TextAlignmentOptions.Center);
         wheelTitle.color = textColor;
         wheelTitle.fontStyle = FontStyles.Bold;
-        wheelHint = NewText(wheel, "Hint", new Vector2(0f, -CanvasPixels * 0.5f + 8f), new Vector2(CanvasPixels, 40f), 18f,
+        wheelHint = NewText(wheel, "Hint", new Vector2(0f, -CanvasPixels * 0.5f - 22f), new Vector2(CanvasPixels, 40f), 20f,
                             TextAlignmentOptions.Center);
         wheelHint.color = new Color(0.6f, 0.75f, 0.9f);
         Image dotImage = NewImage(wheel, "Pointer", Vector2.zero, new Vector2(18f, 18f), currentColor);
         Pill(dotImage, 9f);
         dot = (RectTransform)dotImage.transform;
+    }
+
+    static readonly Color WedgeColor = new Color(0.10f, 0.22f, 0.38f, 0.45f);
+    static readonly Color WedgeHighlight = new Color(0.20f, 0.55f, 0.95f, 0.75f);
+
+    // A white ring (soft edges) to fill the pie slices from; `inner` is the hole, as a fraction of the radius.
+    Sprite BuildRingSprite(int px, float inner)
+    {
+        ringTexture = new Texture2D(px, px, TextureFormat.RGBA32, false);
+        ringTexture.wrapMode = TextureWrapMode.Clamp;
+        float c = (px - 1) * 0.5f, edge = 1.5f / c;
+        var cols = new Color32[px * px];
+        for (int y = 0; y < px; y++)
+            for (int x = 0; x < px; x++)
+            {
+                float r = Mathf.Sqrt((x - c) * (x - c) + (y - c) * (y - c)) / c;
+                float a = Mathf.Clamp01((1f - r) / edge) * Mathf.Clamp01((r - inner) / edge);
+                cols[y * px + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+            }
+        ringTexture.SetPixels32(cols);
+        ringTexture.Apply();
+        return Sprite.Create(ringTexture, new Rect(0, 0, px, px), new Vector2(0.5f, 0.5f), 100f);
+    }
+
+    void BuildLaser()
+    {
+        laserMat = new Material(Shader.Find("Sprites/Default"));
+        var go = new GameObject("Camera Wheel Laser");
+        go.transform.SetParent(transform, false);
+        laser = go.AddComponent<LineRenderer>();
+        laser.sharedMaterial = laserMat;
+        laser.positionCount = 2;
+        laser.useWorldSpace = true;
+        laser.widthMultiplier = laserWidth;
+        laser.numCapVertices = 2;
+        laser.startColor = laserColor;
+        laser.endColor = laserColor;
+        laser.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        laser.receiveShadows = false;
+        laser.enabled = false;
     }
 
     void BuildIndicator()

@@ -1,4 +1,4 @@
-﻿//
+//
 //  OutlineMask.shader
 //  QuickOutline
 //
@@ -28,6 +28,38 @@ Shader "Custom/Outline Mask" {
         Ref 1
         Pass Replace
       }
+
+      // EOSAT-1: explicit stereo-aware program so the mask is written for both eyes in VR
+      CGPROGRAM
+      #include "UnityCG.cginc"
+      #pragma vertex vert
+      #pragma fragment frag
+      #pragma multi_compile_instancing
+
+      struct appdata {
+        float4 vertex : POSITION;
+        UNITY_VERTEX_INPUT_INSTANCE_ID
+      };
+
+      struct v2f {
+        float4 position : SV_POSITION;
+        UNITY_VERTEX_OUTPUT_STEREO
+      };
+
+      v2f vert(appdata input) {
+        v2f output;
+        UNITY_SETUP_INSTANCE_ID(input);
+        UNITY_INITIALIZE_OUTPUT(v2f, output);
+        UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
+        output.position = UnityObjectToClipPos(input.vertex);
+        return output;
+      }
+
+      fixed4 frag(v2f input) : SV_Target {
+        return 0;
+      }
+      ENDCG
+
     }
   }
 }

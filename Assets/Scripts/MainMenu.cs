@@ -11,6 +11,8 @@ using UnityEngine.SceneManagement;
 //    MISSION CONTROL VIEW  loads the mission control room (MissionControl scene), which runs the
 //                simulator behind its monitors with the same data source
 //    DATA SOURCE switches between LIVE (TCP to vr_stub.py / the simulator) and RECORDED FILE
+//    +           (left of DATA SOURCE) the RECORDINGS list: pick which recording RECORDED FILE
+//                plays, see each one's date, time and important events (RecordingPicker)
 //    TUTORIAL    starts the guided tour (TutorialController) in the simulator scene
 //    LANGUAGE    English <-> Français (everything, including the simulator scene)
 //
@@ -43,6 +45,8 @@ public class MainMenu : MonoBehaviour
 
     InputAction enterKey, tutorialKey, backKey;
     bool loading;
+    MenuButton recordingsButton;
+    RecordingPicker picker;
 
     void Awake()
     {
@@ -55,6 +59,38 @@ public class MainMenu : MonoBehaviour
         tutorialKey = new InputAction("Menu Tutorial", InputActionType.Button, "<Keyboard>/t");
         backKey = new InputAction("Menu Back", InputActionType.Button, "<Keyboard>/escape");
         backKey.AddBinding("<XRController>{LeftHand}/{MenuButton}");
+        AddRecordingsButton();
+    }
+
+    // The "+" button just left of DATA SOURCE, made from a copy of that button (so it looks the same).
+    void AddRecordingsButton()
+    {
+        if (sourceButton == null) return;
+        GameObject src = sourceButton.gameObject;
+        bool wasActive = src.activeSelf;
+        src.SetActive(false);                                  // the copy's Awake runs after it's resized
+        GameObject go = Instantiate(src, src.transform.parent, false);
+        src.SetActive(wasActive);
+
+        go.name = "Button recordings";
+        BoxCollider col = go.GetComponent<BoxCollider>();
+        float w = col != null ? col.size.x : 2.2f, h = col != null ? col.size.y : 0.3f;
+        float side = h;                                        // square
+        go.transform.localPosition = src.transform.localPosition + new Vector3(-(w * 0.5f + 0.06f + side * 0.5f), 0f, 0f);
+        if (col != null) col.size = new Vector3(side, h, col.size.z);
+        recordingsButton = go.GetComponent<MenuButton>();
+        recordingsButton.id = "recordings";
+        if (recordingsButton.body != null && recordingsButton.body.transform != go.transform)
+        {
+            Vector3 s = recordingsButton.body.transform.localScale;
+            recordingsButton.body.transform.localScale = new Vector3(side, s.y, s.z);
+        }
+        if (recordingsButton.label != null)
+        {
+            recordingsButton.label.rectTransform.sizeDelta = new Vector2(side * 0.8f, h * 0.8f);
+            recordingsButton.label.text = "+";
+        }
+        go.SetActive(wasActive);
     }
 
     void OnEnable()
@@ -78,6 +114,17 @@ public class MainMenu : MonoBehaviour
     void Start()
     {
         SkinConsole();
+        StandOut(hint);
+        StandOut(sourceInfo);
+        // always one line, shrunk to fit: a second line would drop behind the pedestal
+        foreach (TextMeshPro t in new[] { hint, sourceInfo })
+            if (t != null)
+            {
+                t.textWrappingMode = TextWrappingModes.NoWrap;
+                t.enableAutoSizing = true;
+                t.fontSizeMin = 0.05f;
+                t.overflowMode = TextOverflowModes.Overflow;
+            }
         ShowTutorial(false);
         Refresh();
     }
@@ -86,18 +133,59 @@ public class MainMenu : MonoBehaviour
     void SkinConsole()
     {
         if (!LeanSkin.Available) return;
+        Color fill = new Color(0.03f, 0.06f, 0.11f, 0.94f), edge = new Color(0.3f, 0.85f, 1f, 0.95f);
         foreach (Renderer r in GetComponentsInChildren<Renderer>(true))
         {
-            if (r.name == "Backplate") LeanSkin.ReplaceBackplate(r, new Color(0.03f, 0.06f, 0.11f, 0.94f), new Color(0.3f, 0.85f, 1f, 0.95f), 0.09f);
+            if (r.name == "Backplate")
+            {
+                bool console = hint != null && r.transform.parent == hint.transform.parent;
+                if (console && LeanSkin.SciFi)
+                    LeanSkin.ReplaceBackplate(r, fill, edge, 0.09f, ConsoleArea(r));   // sci-fi panel big enough for everything on it
+                else
+                    LeanSkin.ReplaceBackplate(r, fill, edge, 0.09f, console);         // the tutorial page keeps the rounded box
+            }
             else if (r.name == "Glow Strip") r.enabled = false;           // the outline glows instead
         }
     }
 
+    // The main console's panel: the backplate grown to take in every button on it (the "+" sticks out on
+    // the left), the controls hint above the buttons and the recording line below them, with a margin.
+    Rect ConsoleArea(Renderer backplate)
+    {
+        const float margin = 0.1f;
+        Transform panel = backplate.transform.parent;
+        Rect a = LeanSkin.BackplateArea(backplate);
+        float xMin = a.xMin, xMax = a.xMax, yMin = a.yMin, yMax = a.yMax;
+        foreach (MenuButton b in panel.GetComponentsInChildren<MenuButton>(true))
+        {
+            if (b.transform.parent != panel) continue;
+            BoxCollider col = b.GetComponent<BoxCollider>();
+            if (col == null) continue;
+            Vector3 c = b.transform.localPosition + Vector3.Scale(b.transform.localScale, col.center);
+            Vector3 ext = Vector3.Scale(b.transform.localScale, col.size) * 0.5f;
+            xMin = Mathf.Min(xMin, c.x - ext.x - margin); xMax = Mathf.Max(xMax, c.x + ext.x + margin);
+            yMin = Mathf.Min(yMin, c.y - ext.y - margin); yMax = Mathf.Max(yMax, c.y + ext.y + margin);
+        }
+        foreach (TextMeshPro t in new[] { hint, sourceInfo })
+        {
+            if (t == null || t.transform.parent != panel) continue;
+            float y = t.transform.localPosition.y, h = t.rectTransform.sizeDelta.y * 0.5f;
+            yMin = Mathf.Min(yMin, y - h - margin * 0.5f); yMax = Mathf.Max(yMax, y + h + margin * 0.5f);
+        }
+        // a symmetric panel, and the one-line texts kept inside it (they shrink to fit their width)
+        float half = Mathf.Max(Mathf.Abs(xMin), Mathf.Abs(xMax));
+        foreach (TextMeshPro t in new[] { hint, sourceInfo })
+            if (t != null && t.transform.parent == panel)
+                t.rectTransform.sizeDelta = new Vector2(Mathf.Min(t.rectTransform.sizeDelta.x, 2f * half - 2f * margin), t.rectTransform.sizeDelta.y);
+        return new Rect(-half, yMin, 2f * half, yMax - yMin);
+    }
+
     void Update()
     {
-        if (enterKey.WasPressedThisFrame() && !TutorialOpen) OnButton("start");
+        if (enterKey.WasPressedThisFrame() && !TutorialOpen && !(picker != null && picker.IsOpen)) OnButton("start");
         if (tutorialKey.WasPressedThisFrame()) StartTour();
-        if (backKey.WasPressedThisFrame() && TutorialOpen) ShowTutorial(false);
+        if (backKey.WasPressedThisFrame() && picker != null && picker.IsOpen) picker.Close();
+        else if (backKey.WasPressedThisFrame() && TutorialOpen) ShowTutorial(false);
     }
 
     bool TutorialOpen { get { return tutorialPanel != null && tutorialPanel.activeSelf; } }
@@ -115,6 +203,10 @@ public class MainMenu : MonoBehaviour
                 Refresh();
                 break;
             case "tutorial": StartTour(); break;
+            case "recordings":
+                if (picker == null && menuPanel != null) picker = RecordingPicker.Create(this, menuPanel);
+                if (picker != null) picker.Open();
+                break;
             case "back": ShowTutorial(false); break;
             case "language": Loc.Toggle(); break;   // Refresh runs from Loc.Changed
         }
@@ -163,7 +255,7 @@ public class MainMenu : MonoBehaviour
         SceneManager.LoadSceneAsync(LaunchSettings.MissionControlScene);
     }
 
-    void Refresh()
+    public void Refresh()
     {
         bool live = LaunchSettings.Source == LaunchSettings.DataSource.LiveTcp;
         Set(title, Loc.T("menu_title"));
@@ -176,9 +268,30 @@ public class MainMenu : MonoBehaviour
         SetLabel(missionControlButton, Loc.T("menu_missioncontrol"));
         SetLabel(languageButton, Loc.T("menu_language"));
         SetLabel(backButton, Loc.T("menu_back"));
-        Set(sourceInfo, live ? Loc.T("menu_source_live_info") : Loc.T("menu_source_file_info"));
+        Set(sourceInfo, live ? Loc.T("menu_source_live_info") : ChosenRecording());   // one line: it must fit above the pedestal
+        SetLabel(recordingsButton, "+");
         Set(tutorialTitle, Loc.T("tut_title"));
         Set(tutorialBody, Loc.T("tut_body"));
+    }
+
+    static string ChosenRecording()
+    {
+        string path = LaunchSettings.RecordingPath;
+        if (path != RecordingLibrary.BuiltInPath)
+            foreach (RecordingLibrary.Entry en in RecordingLibrary.All())
+                if (en.path == path)
+                    return Loc.F("rec_playing", RecordingLibrary.Title(en) + "  ·  " + RecordingLibrary.When(en));
+        return Loc.F("rec_playing", Loc.T("rec_builtin"));
+    }
+
+    /// <summary>Bright yellow with a dark outline, readable over the Earth and the stars.</summary>
+    public static void StandOut(TMP_Text t)
+    {
+        if (t == null) return;
+        t.color = new Color(1f, 0.86f, 0.25f, 1f);
+        t.fontStyle |= FontStyles.Bold;
+        t.outlineWidth = 0.22f;
+        t.outlineColor = new Color32(0, 0, 0, 230);
     }
 
     static void Set(TextMeshPro t, string s) { if (t != null) t.text = s; }

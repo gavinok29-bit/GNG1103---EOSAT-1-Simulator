@@ -20,6 +20,7 @@ using UnityEngine.SceneManagement;
 //    * behind you: a window onto orbit (the satellite, the Earth and the Sun)
 //    * a desk with ENTER SIMULATION, MAIN MENU and pause / speed / skip buttons
 //    * the player: a copy of the intro screen's XR Origin (walk, turn, point and click)
+//    * textures and details (MissionControlDecor); a mirror and your avatar are added at runtime
 //
 //  It also adds a MISSION CONTROL VIEW button to the intro screen's menu, names layer 30
 //  "Mission Control" and puts the new scene in Build Settings. The room works through the
@@ -99,6 +100,7 @@ public static class MissionControlBuilder
         BuildSideMonitors(root, m, screenOff, ctrl);
         BuildWindow(root, m, screenOff, ctrl);
         BuildDesk(root, m, ctrl, labels);
+        MissionControlDecor.Apply(root, notes);                    // kit textures, racks, crates, pipes
         ctrl.buttonLabels = labels.ToArray();
 
         SetUpPlayer(player, ctrl, notes);
@@ -297,7 +299,7 @@ public static class MissionControlBuilder
         mon.localPosition = new Vector3(0f, 0f, HalfZ - 0.3f);
 
         // (the kit roof hangs down to ~4.25 m, so everything stays below that)
-        Box(mon, "Frame", new Vector3(0f, 2.25f, 0.06f), new Vector3(5.3f, 3.4f, 0.12f), m.console, false);
+        Box(mon, "Frame", new Vector3(0f, 2.25f, 0.06f), new Vector3(5.3f, 3.4f, 0.12f), m.console, true);
         Box(mon, "Glow", new Vector3(0f, 3.97f, 0.0f), new Vector3(5.3f, 0.03f, 0.06f), m.glow, false);
         ctrl.title = IntroScreenBuilder.Text(mon, "Title", new Vector3(0f, 4.11f, -0.01f), new Vector2(5f, 0.2f), 3f,
                                              TextAlignmentOptions.Center, new Color(0.45f, 0.85f, 1f), true);
@@ -364,8 +366,8 @@ public static class MissionControlBuilder
         const float w = 1.45f, gap = 0.12f;
         float bottomY = 1.0f, topY = bottomY + bottomH + gap;
         float frameTop = topY + topH + 0.1f, frameBottom = bottomY - 0.1f;
-        Box(mon, "Stand", new Vector3(0f, frameBottom / 2f, 0.1f), new Vector3(0.25f, frameBottom, 0.25f), m.dark, false);
-        Box(mon, "Frame", new Vector3(0f, (frameTop + frameBottom) / 2f, 0.06f), new Vector3(w + 0.16f, frameTop - frameBottom, 0.1f), m.console, false);
+        Box(mon, "Stand", new Vector3(0f, frameBottom / 2f, 0.1f), new Vector3(0.25f, frameBottom, 0.25f), m.dark, true);
+        Box(mon, "Frame", new Vector3(0f, (frameTop + frameBottom) / 2f, 0.06f), new Vector3(w + 0.16f, frameTop - frameBottom, 0.1f), m.console, true);
         Box(mon, "Glow", new Vector3(0f, frameTop + 0.02f, 0.04f), new Vector3(w + 0.16f, 0.03f, 0.06f), m.glow, false);
         top = Screen(mon, "Screen Top", new Vector3(0f, topY + topH / 2f, -0.01f), new Vector2(w, topH), off);
         bottom = Screen(mon, "Screen Bottom", new Vector3(0f, bottomY + bottomH / 2f, -0.01f), new Vector2(w, bottomH), off);
@@ -378,12 +380,12 @@ public static class MissionControlBuilder
         win.localPosition = new Vector3(0f, 0f, -HalfZ + 0.1f);
         win.localRotation = Quaternion.Euler(0f, 180f, 0f);      // faces into the room
         const float w = 6.4f, h = 2.8f, y = 2.3f;
-        Box(win, "Frame", new Vector3(0f, y, 0.08f), new Vector3(w + 0.3f, h + 0.3f, 0.12f), m.grey, false);
+        Box(win, "Frame", new Vector3(0f, y, 0.08f), new Vector3(w + 0.3f, h + 0.3f, 0.12f), m.grey, true);
         ctrl.windowScreen = Screen(win, "View", new Vector3(0f, y, -0.0f), new Vector2(w, h), off);
         // window bars so it reads as a window, not a screen
         Box(win, "Bar", new Vector3(-w / 6f, y, -0.04f), new Vector3(0.07f, h, 0.06f), m.grey, false);
         Box(win, "Bar", new Vector3(w / 6f, y, -0.04f), new Vector3(0.07f, h, 0.06f), m.grey, false);
-        Box(win, "Sill", new Vector3(0f, y - h / 2f - 0.12f, -0.15f), new Vector3(w + 0.5f, 0.08f, 0.35f), m.grey, false);
+        Box(win, "Sill", new Vector3(0f, y - h / 2f - 0.12f, -0.15f), new Vector3(w + 0.5f, 0.08f, 0.35f), m.grey, true);
         ctrl.windowLabel = IntroScreenBuilder.Text(win, "Window Label", new Vector3(0f, y + h / 2f + 0.35f, -0.02f), new Vector2(4f, 0.25f), 2.5f,
                                                    TextAlignmentOptions.Center, new Color(0.45f, 0.85f, 1f), true);
         ctrl.windowLabel.text = "VIEW FROM ORBIT";
@@ -410,8 +412,10 @@ public static class MissionControlBuilder
 
         labels.Add(DeskButton(console, m, "enter", new Vector3(-1.0f, 0.1f, 0f), new Vector2(1.25f, 0.3f),
                               new Color(0.10f, 0.42f, 0.20f), new Color(0.20f, 0.85f, 0.40f), "ENTER SIMULATION"));
-        labels.Add(DeskButton(console, m, "menu", new Vector3(-1.0f, -0.19f, 0f), new Vector2(0.9f, 0.18f),
+        labels.Add(DeskButton(console, m, "menu", new Vector3(-1.23f, -0.19f, 0f), new Vector2(0.43f, 0.18f),
                               new Color(0.30f, 0.22f, 0.50f), new Color(0.58f, 0.45f, 1f), "MAIN MENU"));
+        labels.Add(DeskButton(console, m, "settings", new Vector3(-0.77f, -0.19f, 0f), new Vector2(0.43f, 0.18f),
+                              new Color(0.16f, 0.32f, 0.55f), new Color(0.30f, 0.62f, 1f), "SETTINGS"));
         Color pb = new Color(0.16f, 0.32f, 0.55f), pbh = new Color(0.30f, 0.62f, 1f);
         labels.Add(DeskButton(console, m, "back60", new Vector3(0.25f, 0.1f, 0f), new Vector2(0.42f, 0.26f), pb, pbh, "-60 s"));
         labels.Add(DeskButton(console, m, "pause", new Vector3(0.75f, 0.1f, 0f), new Vector2(0.5f, 0.26f), pb, pbh, "PAUSE"));

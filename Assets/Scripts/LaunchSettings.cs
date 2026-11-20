@@ -13,7 +13,15 @@ public static class LaunchSettings
 {
     public enum DataSource { LiveTcp = 0, RecordedFile = 1 }
 
-    const string KeySource = "EOSAT_Source", KeyHost = "EOSAT_Host", KeyPort = "EOSAT_Port";
+    const string KeySource = "EOSAT_Source", KeyHost = "EOSAT_Host", KeyPort = "EOSAT_Port", KeyRecording = "EOSAT_Recording";
+
+    /// <summary>Which recording RECORDED FILE plays: a file name in RecordingLibrary.Folder, or
+    /// RecordingLibrary.BuiltInPath for the sample built into the project (the default).</summary>
+    public static string RecordingPath
+    {
+        get { return PlayerPrefs.GetString(KeyRecording, RecordingLibrary.BuiltInPath); }
+        set { PlayerPrefs.SetString(KeyRecording, string.IsNullOrEmpty(value) ? RecordingLibrary.BuiltInPath : value); PlayerPrefs.Save(); }
+    }
 
     /// <summary>True once the intro screen's Start button has been pressed in this run.</summary>
     public static bool HasChoice { get; private set; }

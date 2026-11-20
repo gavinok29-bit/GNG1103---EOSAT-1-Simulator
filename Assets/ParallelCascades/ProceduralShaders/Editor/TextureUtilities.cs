@@ -103,7 +103,7 @@ namespace ParallelCascades.ProceduralShaders.Editor
             //// Lighting setup
             // Need to disable all scene lights so they don't interfere with the material preview
             // Will re-enable them after rendering
-            Light[] sceneLights = Object.FindObjectsByType<Light>();
+            Light[] sceneLights = Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
 
             foreach (var light in sceneLights)
             {

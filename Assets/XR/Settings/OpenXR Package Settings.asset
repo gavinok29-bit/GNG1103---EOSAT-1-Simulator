@@ -454,29 +454,29 @@ MonoBehaviour:
   m_Name: Standalone
   m_EditorClassIdentifier: Unity.XR.OpenXR::UnityEngine.XR.OpenXR.OpenXRSettings
   features:
-  - {fileID: -2417211962974691233}
-  - {fileID: 1380228449616007408}
-  - {fileID: 4127863834919028726}
-  - {fileID: 464965788925609304}
-  - {fileID: -2231783767266081070}
-  - {fileID: 1706059676048118368}
   - {fileID: -4868466797643681031}
-  - {fileID: -2417637210075516985}
-  - {fileID: 5476260603707812791}
-  - {fileID: 2555887750120919064}
-  - {fileID: -6076085532925599985}
-  - {fileID: -8267484321295636870}
-  - {fileID: -1671118388015040031}
-  - {fileID: -4479527875472937288}
+  - {fileID: 4127863834919028726}
+  - {fileID: 1706059676048118368}
   - {fileID: 6823028409556105477}
-  - {fileID: 8334043717430649799}
-  - {fileID: 1825051436377462072}
-  - {fileID: 7360312648873517081}
-  - {fileID: -6007708230357945238}
   - {fileID: 5436801490880590221}
+  - {fileID: -2231783767266081070}
+  - {fileID: 5476260603707812791}
+  - {fileID: -6007708230357945238}
+  - {fileID: 2555887750120919064}
+  - {fileID: -2417637210075516985}
+  - {fileID: 7360312648873517081}
+  - {fileID: -1671118388015040031}
+  - {fileID: -8267484321295636870}
   - {fileID: -8668325652954289310}
+  - {fileID: 8334043717430649799}
+  - {fileID: 1380228449616007408}
+  - {fileID: -6076085532925599985}
+  - {fileID: -4479527875472937288}
+  - {fileID: -2417211962974691233}
+  - {fileID: 464965788925609304}
+  - {fileID: 1825051436377462072}
   customLoaderName: 
-  m_renderMode: 1
+  m_renderMode: 0
   m_latencyOptimization: 0
   m_autoColorSubmissionMode: 1
   m_colorSubmissionModes:
@@ -717,7 +717,7 @@ MonoBehaviour:
   lateLatchingDebug: 0
   optimizeMultiviewRenderRegions: 0
   m_multiviewRenderRegionsOptimizationMode: 0
-  m_hasMigratedMultiviewRenderRegions: 0
+  m_hasMigratedMultiviewRenderRegions: 1
   spacewarpMotionVectorTextureFormat: 0
 --- !u!114 &-1402172189649519195
 MonoBehaviour:
@@ -1463,7 +1463,7 @@ MonoBehaviour:
   m_symmetricProjection: 0
   m_optimizeMultiviewRenderRegions: 0
   m_multiviewRenderRegionsOptimizationMode: 0
-  m_hasMigratedMultiviewRenderRegionSetting: 0
+  m_hasMigratedMultiviewRenderRegionSetting: 1
   m_foveatedRenderingApi: 1
   m_useOpenXRPredictedTime: 1
 --- !u!114 &6141378067999089252

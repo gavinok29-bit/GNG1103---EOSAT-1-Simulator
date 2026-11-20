@@ -2,10 +2,10 @@
   <Project Path="ParallelCascades.ProceduralShaders.Editor.csproj" />
   <Project Path="LeanCommon.csproj" />
   <Project Path="LeanTransition.csproj" />
-  <Project Path="ParallelCascades.ProceduralPlanetGenerationCommon.Runtime.csproj" />
   <Project Path="Assembly-CSharp.csproj" />
-  <Project Path="CW.Common.csproj" />
   <Project Path="Assembly-CSharp-Editor.csproj" />
+  <Project Path="ParallelCascades.ProceduralPlanetGenerationCommon.Runtime.csproj" />
+  <Project Path="CW.Common.csproj" />
   <Project Path="LeanGUI.csproj" />
   <Project Path="ParallelCascades.ProceduralShaders.Runtime.csproj" />
   <Project Path="Unity.XR.Interaction.Toolkit.Samples.StarterAssets.csproj" />

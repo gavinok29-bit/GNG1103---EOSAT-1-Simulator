@@ -67,14 +67,14 @@ public partial class TutorialController
               "Le satellite tourne autour de la Terre à environ 7,6 km/s : un tour (une orbite) dure environ 95 minutes."),
             S(Shot.Sun, Target.None,
               "The Sun and direction lines",
-              "The Sun powers the satellite through its solar wings. Once per lap it passes into the Earth's shadow (an eclipse) and runs on batteries. The yellow line points to the Sun, the blue one to the Earth (hidden in the inside view), and a green one to the ground station while it is connected. Toggle them with B or L.",
+              "The Sun powers the satellite through its solar wings. Once per lap it passes into the Earth's shadow (an eclipse) and runs on batteries. The yellow line points to the Sun, the blue one to the Earth (hidden in the inside view), and a green one to the ground station while it is connected. Toggle them with Y or L.",
               "Le Soleil et les lignes de direction",
-              "Le Soleil alimente le satellite par ses panneaux solaires. À chaque tour, il passe dans l'ombre de la Terre (une éclipse) et fonctionne sur batteries. La ligne jaune pointe vers le Soleil, la bleue vers la Terre (cachée en vue intérieure), et une verte vers la station au sol quand elle est connectée. Affichez-les avec B ou L."),
+              "Le Soleil alimente le satellite par ses panneaux solaires. À chaque tour, il passe dans l'ombre de la Terre (une éclipse) et fonctionne sur batteries. La ligne jaune pointe vers le Soleil, la bleue vers la Terre (cachée en vue intérieure), et une verte vers la station au sol quand elle est connectée. Affichez-les avec Y ou L."),
             S(Shot.Wide, Target.None,
               "Cameras, and tumbling",
-              "Free camera: orbit around the satellite with the right stick. Hold A or E to open the camera wheel and pick another view, such as the onboard camera that looks out through its imager. Right after launch the satellite tumbles; to avoid motion sickness the view blurs, a warning appears and recordings fast-forward until it settles.",
+              "Free camera: orbit around the satellite with the left stick and zoom with the grips. Hold B (then point with the right controller) or E to open the camera wheel and pick another view, such as the onboard camera that looks out through its imager. Right after launch the satellite tumbles; to avoid motion sickness the view blurs, a warning appears and recordings fast-forward until it settles.",
               "Caméras, et la culbute",
-              "Caméra libre : tournez autour du satellite avec le joystick droit. Maintenez A ou E pour ouvrir la roue des caméras et choisir une autre vue, comme la caméra de bord qui regarde par son imageur. Juste après le lancement, le satellite culbute : pour éviter le mal des transports, la vue devient floue, un avertissement s'affiche et les enregistrements avancent rapidement jusqu'à ce qu'il se stabilise."),
+              "Caméra libre : tournez autour du satellite avec le joystick gauche et zoomez avec les poignées. Maintenez B (puis visez avec la manette droite) ou E pour ouvrir la roue des caméras et choisir une autre vue, comme la caméra de bord qui regarde par son imageur. Juste après le lancement, le satellite culbute : pour éviter le mal des transports, la vue devient floue, un avertissement s'affiche et les enregistrements avancent rapidement jusqu'à ce qu'il se stabilise."),
 
             // ---- 8-11: position & attitude panel ----------------------------------------
             S(Shot.Panels, Target.None,
@@ -118,9 +118,9 @@ public partial class TutorialController
               "Phase et mode de la mission, soleil ou éclipse, et contact avec une station au sol. Puis les déploiements : chaque panneau solaire (REPLIÉ, EN DÉPLOIEMENT, DÉPLOYÉ avec un %), l'antenne et l'angle des panneaux."),
             Lines(EVENTS, 9, 17,
               "Breakpoints",
-              "Key moments found in the recording. Grey ones are done, the highlighted one is next. Flick the left stick left/right (or P / N) to jump between them.",
+              "Key moments found in the recording. Grey ones are done, the highlighted one is next. Push the right stick up/down (or N / P) to jump between them.",
               "Points d'arrêt",
-              "Les moments clés de l'enregistrement. Les gris sont passés, celui en surbrillance est le prochain. Poussez le joystick gauche à gauche/droite (ou P / N) pour passer de l'un à l'autre."),
+              "Les moments clés de l'enregistrement. Les gris sont passés, celui en surbrillance est le prochain. Poussez le joystick droit vers le haut/bas (ou N / P) pour passer de l'un à l'autre."),
 
             // ---- 15: done -----------------------------------------------------------------
             S(Shot.Wide, Target.None,

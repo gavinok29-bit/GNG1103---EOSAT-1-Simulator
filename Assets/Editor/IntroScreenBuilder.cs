@@ -646,7 +646,7 @@ public static class IntroScreenBuilder
 
     // Stretch a long piece (railing, beam, pipes) from a to b along its own long axis,
     // bottom at `bottom`, and squash it if it's taller than maxHeight.
-    static GameObject FitBetween(GameObject prefab, Transform parent, Vector3 a, Vector3 b, float bottom, float maxHeight)
+    internal static GameObject FitBetween(GameObject prefab, Transform parent, Vector3 a, Vector3 b, float bottom, float maxHeight)
     {
         var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
         Bounds b0 = WorldBounds(go);
@@ -707,7 +707,7 @@ public static class IntroScreenBuilder
     }
 
     // Built-in Standard -> URP Lit, keeping textures, colours, normal/metallic/emission/occlusion maps.
-    static bool ConvertToUrp(Material m)
+    internal static bool ConvertToUrp(Material m)
     {
         if (m == null || m.shader == null || !AssetDatabase.Contains(m)) return false;
         string sn = m.shader.name;

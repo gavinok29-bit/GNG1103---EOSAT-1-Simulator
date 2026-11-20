@@ -9,7 +9,7 @@ using UnityEngine.XR;
 //  Press it to go to the mission control room (MissionControl scene); the recording carries
 //  on from the same moment there.
 //
-//    Headset: point a controller at it (a laser shows) and pull the trigger.
+//    Headset: point a controller at it (a laser shows) and pull the trigger (or press A, right hand).
 //    Desktop: left click it.
 //
 //  It sits on the end of the satellite away from the imager and turns with the satellite
@@ -77,6 +77,7 @@ public class MissionControlButton : MonoBehaviour
     {
         trigL = new InputAction("MC Button Left", InputActionType.Button, "<XRController>{LeftHand}/{TriggerButton}");
         trigR = new InputAction("MC Button Right", InputActionType.Button, "<XRController>{RightHand}/{TriggerButton}");
+        trigR.AddBinding("<XRController>{RightHand}/{PrimaryButton}");   // A accepts too
         handL = MakeHand("LeftHand");
         handR = MakeHand("RightHand");
     }

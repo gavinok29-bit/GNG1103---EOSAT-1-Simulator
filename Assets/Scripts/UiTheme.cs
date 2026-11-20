@@ -1,9 +1,11 @@
 using UnityEngine;
 
 // =====================================================================================
-//  UiTheme — the art and sounds every menu, panel and card in the project is drawn with,
-//  taken from the Lean GUI asset (Assets/Plugins/CW/LeanGUI): rounded 9-slice panels,
-//  rounded outlines, a soft drop shadow, a pill shape, the alert icon and the click sounds.
+//  UiTheme — the art and sounds every menu, panel and card in the project is drawn with:
+//    * panels: the SCI FI UI Elements frame (Assets/SCI FI UI Elements, Panel-1)
+//    * buttons: the Layer Lab GUI-BasicButtonPack square buttons (Assets/Layer Lab)
+//    * the rest from the Lean GUI asset (Assets/Plugins/CW/LeanGUI): pill shapes, the drop shadow,
+//      the alert icon and the click sounds (and the fallback look if either pack is missing).
 //
 //  Lives at Assets/EOSAT/Resources/UiTheme.asset so the code can load it at runtime.
 //  Tools > EOSAT-1 > Create UI Theme (Lean GUI) makes it and fills it in; swap any sprite
@@ -33,6 +35,32 @@ public class UiTheme : ScriptableObject
     public Color panelColor = new Color(0.03f, 0.06f, 0.11f, 0.92f);
     public Color outlineColor = new Color(0.30f, 0.70f, 1.00f, 0.9f);
     public Color shadowColor = new Color(0f, 0f, 0f, 0.55f);
+
+    [Header("Panels: SCI FI UI Elements")]
+    [Tooltip("Every panel (info panels, pause menu, tutorial, recordings, tumble warning, intro console) is a solid " +
+             "dark fill inside this frame, which takes the panel's accent colour. Empty = the Lean GUI rounded look.")]
+    public Sprite sciFiFrame;               // Panel-1: frame with a header tab, open in the middle (every panel)
+    [Tooltip("The cut-corner panel, used for the GROUND TRACK panel: its outline (the pack's Panel-4, sliced).")]
+    public Sprite sciFiCutFrame;            // EOSAT/UI/SciFiFrame
+    [Tooltip("The cut-corner panel's shape, solid, drawn in the panel colour under its outline.")]
+    public Sprite sciFiCutFill;             // EOSAT/UI/SciFiFill: Panel-5's shape, made solid so text reads over space
+    [Tooltip("The bracket frame behind small labels (mission control's titles and hints): the pack's Button-1.")]
+    public Sprite labelFrame;               // Button-1
+    public bool useSciFiPanels = true;
+
+    [Header("Buttons: Layer Lab GUI-BasicButtonPack (square)")]
+    [Tooltip("Every button uses the sprite whose colour is closest to the button's own colour (and to its hover colour " +
+             "while pointed at). Empty = the Lean GUI rounded look.")]
+    public ButtonSkin[] buttons = new ButtonSkin[0];
+    public bool useButtonPack = true;
+
+    [System.Serializable]
+    public class ButtonSkin
+    {
+        public string name;
+        public Sprite sprite;
+        public Color color = Color.white;   // the sprite's main colour, used to pick it
+    }
 
     static UiTheme cached;
     static bool looked;

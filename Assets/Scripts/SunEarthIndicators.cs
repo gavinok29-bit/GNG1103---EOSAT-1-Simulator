@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 //  SunEarthIndicators — dotted lines from the satellite to the Sun, to the Earth and to the
 //  ground station it is talking to, each with a small label.
 //
-//  Toggle:  B on the right controller,  or the L key (all lines at once).
+//  Toggle:  tap Y on the left controller,  or the L key (all lines at once).
 //  * The Earth line hides itself in the onboard view (you are looking straight at the Earth)
 //    and in the PANELS FIXED and SATELLITE FIXED cameras.
 //  * The green ground station line only appears while the satellite is in contact. It ends on
@@ -14,15 +14,14 @@ using UnityEngine.InputSystem;
 //    Station positions come from the Ground Stations list below (name, latitude, longitude):
 //    add a row there if the simulator reports a station that isn't listed.
 //  * The magenta velocity arrow points the way the satellite is travelling (from the
-//    simulator's ECI velocity). It has its own toggle: V key, or click the right thumbstick.
-//    It is also hidden whenever L / B hides all lines.
+//    simulator's ECI velocity). It has its own toggle: V key, or hold Y on the left controller.
+//    It is also hidden whenever L / Y hides all lines.
 //  Sun, Earth and velocity are short, thin direction arrows (Direction Length, ~10 units out).
 //  The ground station line still runs all the way to the station and gets wider toward the
 //  far end so it stays visible hundreds of units away.
-//  * Satellite axes: with the panels on STANDARD info (InfoSettings) three short solid arrows,
-//    half the length of the others, show which way the satellite points instead of the
-//    quaternion: orange = imager (body +Z), red = body +X, white = body +Y. Hidden on board
-//    and with L / B.
+//  * Satellite axes: three short solid arrows (STANDARD and ADVANCED info alike),
+//    half the length of the others, show which way the satellite points: orange = imager (body +Z), red = body +X, white = body +Y. Hidden on board
+//    and with L / Y.
 // =====================================================================================
 
 [DefaultExecutionOrder(110)]   // after VRLinkClient (50) and VRViewRig (100)
@@ -91,7 +90,6 @@ public class SunEarthIndicators : MonoBehaviour
 
     [Header("Satellite axes (standard info only)")]
     public bool showBodyAxes = true;
-    public bool bodyAxesInAdvanced = false;     // advanced info has the quaternion instead
     [Range(0.1f, 1f)] public float bodyAxisLengthFraction = 0.5f;   // of Direction Length
     public Color imagerAxisColor = new Color(1f, 0.55f, 0.25f, 1f);
     public Color xAxisColor = new Color(1f, 0.33f, 0.33f, 1f);
@@ -105,7 +103,11 @@ public class SunEarthIndicators : MonoBehaviour
     Transform stationMarker;
     Material markerMat, headMat;
     string warnedStation;
-    InputAction toggleAction, velocityToggleAction;
+    InputAction toggleAction, velocityToggleAction, yButton;
+    float yDownTime = -1f;
+    bool yHeld;
+    [Tooltip("Hold Y this long to toggle the velocity arrow instead of the Sun / Earth lines.")]
+    public float velocityHoldSeconds = 0.6f;
     Vector3 lastEarthPos, lastVelDir;
     bool haveLastEarth;
     Material runtimeMat;
@@ -129,20 +131,39 @@ public class SunEarthIndicators : MonoBehaviour
     {
         toggleAction = new InputAction("Toggle Sun/Earth Lines", InputActionType.Button);
         toggleAction.AddBinding("<Keyboard>/l");
-        toggleAction.AddBinding("<XRController>{RightHand}/{SecondaryButton}");
 
         velocityToggleAction = new InputAction("Toggle Velocity Arrow", InputActionType.Button);
         velocityToggleAction.AddBinding("<Keyboard>/v");
-        velocityToggleAction.AddBinding("<XRController>{RightHand}/{Primary2DAxisClick}");
+
+        // Y (left controller): tap = Sun / Earth lines, hold = velocity arrow.
+        yButton = new InputAction("Vectors (Y)", InputActionType.Button, "<XRController>{LeftHand}/{SecondaryButton}");
     }
 
-    void OnEnable() { toggleAction.Enable(); velocityToggleAction.Enable(); }
-    void OnDisable() { toggleAction.Disable(); velocityToggleAction.Disable(); }
+    void OnEnable() { toggleAction.Enable(); velocityToggleAction.Enable(); yButton.Enable(); }
+    void OnDisable() { toggleAction.Disable(); velocityToggleAction.Disable(); yButton.Disable(); yDownTime = -1f; }
+
+    // Y: a short press toggles the Sun / Earth lines (on release); holding it toggles the velocity arrow.
+    void UpdateYButton()
+    {
+        if (yButton.WasPressedThisFrame()) { yDownTime = Time.unscaledTime; yHeld = false; }
+        if (yDownTime < 0f) return;
+        if (!yHeld && yButton.IsPressed() && Time.unscaledTime - yDownTime >= velocityHoldSeconds)
+        {
+            yHeld = true;
+            showVelocity = !showVelocity;
+        }
+        if (yButton.WasReleasedThisFrame() || !yButton.IsPressed())
+        {
+            if (!yHeld) show = !show;
+            yDownTime = -1f;
+        }
+    }
 
     void OnDestroy()
     {
         toggleAction.Dispose();
         velocityToggleAction.Dispose();
+        yButton.Dispose();
         if (runtimeMat != null) Destroy(runtimeMat);
         if (dashTexture != null) Destroy(dashTexture);
         if (markerMat != null) Destroy(markerMat);
@@ -295,6 +316,7 @@ public class SunEarthIndicators : MonoBehaviour
         if (paletteVersion != ColourSettings.Version) ApplyPalette();
         if (toggleAction.WasPressedThisFrame()) show = !show;
         if (velocityToggleAction.WasPressedThisFrame()) showVelocity = !showVelocity;
+        UpdateYButton();
 
         if (rig == null) rig = VRViewRig.Instance;
         bool onboard = rig != null && rig.CurrentView == VRViewRig.View.Onboard;
@@ -362,7 +384,7 @@ public class SunEarthIndicators : MonoBehaviour
 
     void UpdateBodyAxes(Vector3 sat, bool labels, bool onboard)
     {
-        bool on = show && showBodyAxes && !onboard && (bodyAxesInAdvanced || !VRLinkClient.AdvancedInfo);
+        bool on = show && showBodyAxes && !onboard;     // in STANDARD and ADVANCED info alike
         // Unity local +Y = body +Z (imager), local +X = body +X, local +Z = body +Y.
         Vector3[] dirs = { satellite.up, satellite.right, satellite.forward };
         float length = Mathf.Max(directionLength * bodyAxisLengthFraction, startOffset + arrowHeadLength + 0.1f);

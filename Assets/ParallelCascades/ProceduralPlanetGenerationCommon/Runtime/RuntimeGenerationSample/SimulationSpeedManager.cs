@@ -17,7 +17,7 @@ namespace ParallelCascades.ProceduralPlanetGeneration.Runtime.RuntimeGenerationS
 
         private void Awake()
         {
-            var orbitManagers = FindObjectsByType<Orbit>(FindObjectsInactive.Exclude);
+            var orbitManagers = FindObjectsByType<Orbit>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
             m_orbitDatas = new OrbitData[orbitManagers.Length];
             
             for (int i = 0; i < orbitManagers.Length; i++)

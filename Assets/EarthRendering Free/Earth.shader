@@ -1,5 +1,7 @@
 // Upgrade NOTE: replaced 'mul(UNITY_MATRIX_MVP,*)' with 'UnityObjectToClipPos(*)'
 
+// EOSAT-1: single-pass instanced (VR) support added - without it the headset's right eye
+// skipped this object and everything drawn after it.
 Shader "Earth"
 {
 	Properties 
@@ -25,6 +27,7 @@ Shader "Earth"
 		CGPROGRAM
 			#include "UnityCG.cginc"
 			#pragma vertex vert 
+			#pragma multi_compile_instancing
 			#pragma fragment frag
 			
 			sampler2D _DiffuseTex;
@@ -41,6 +44,7 @@ Shader "Earth"
 				float4 pos				: POSITION;
 				float3 normal			: NORMAL;
 				float2 uv				: TEXCOORD0;
+				UNITY_VERTEX_INPUT_INSTANCE_ID
 			};
 
 			struct vertexOutput 
@@ -50,11 +54,15 @@ Shader "Earth"
 				half diffuse		: TEXCOORD1;
 				half night			: TEXCOORD2;
 				half3 atmosphere	: TEXCOORD3;
+				UNITY_VERTEX_OUTPUT_STEREO
 			};
 			
 			vertexOutput vert(vertexInput input) 
 			{
 				vertexOutput output;
+				UNITY_SETUP_INSTANCE_ID(input);
+				UNITY_INITIALIZE_OUTPUT(vertexOutput, output);
+				UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
 				output.pos = UnityObjectToClipPos(input.pos);
 				output.uv = input.uv;
 

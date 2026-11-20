@@ -15,6 +15,11 @@ using UnityEngine.UI;
 //    * file playback speeds through it (x10 by default, set on VRLinkClient)
 //  Everything fades out when the tumble ends. Text follows the English/French setting.
 //
+//  ANTENNA JAMMED: when playback (or live data) reaches the antenna jamming, the same card and
+//  red vignette come up as ONE flash (fade in, fade out, ~3 s) saying ANTENNA JAMMED. No blur
+//  or fast-forward (that's only for tumbling). If the satellite is tumbling too, the tumble
+//  warning wins.
+//
 //  How the card stays sharp while the rest is blurred: the card is an opaque quad 1.2 m
 //  in front of your eyes, and the blur only starts at 2.5 m, so only things behind it blur.
 //  Needs post-processing on the camera (this script turns it on for the camera it uses).
@@ -57,6 +62,11 @@ public class TumbleWarning : MonoBehaviour
     public Vector2 cardSize = new Vector2(0.90f, 0.42f);
     public float behindMenuGap = 0.4f;      // metres behind the pause menu while it is open
 
+    [Header("Antenna jammed alert (one flash)")]
+    public bool alertOnAntennaJam = true;
+    public float jamAlertSeconds = 3f;
+    float jamUntil = -1f;
+
     float weight, behindMenu;
     Camera cam;
     Volume volume;
@@ -75,12 +85,20 @@ public class TumbleWarning : MonoBehaviour
         if (link == null) link = FindAnyObjectByType<VRLinkClient>();
         if (rig == null) rig = VRViewRig.Instance;
         BuildVolume();
+        if (link != null) link.EventReached += OnEvent;
+    }
+
+    void OnEvent(VRLinkClient.MissionEvent ev)
+    {
+        if (alertOnAntennaJam && ev != null && ev.key == "ev_antenna_jammed")
+            jamUntil = Time.unscaledTime + jamAlertSeconds;
     }
 
     void OnDisable() { TumbleBlurFeature.Strength = 0f; }
 
     void OnDestroy()
     {
+        if (link != null) link.EventReached -= OnEvent;
         TumbleBlurFeature.Strength = 0f;
         if (profile != null) Destroy(profile);
         if (borderMat != null) Destroy(borderMat);
@@ -226,16 +244,26 @@ public class TumbleWarning : MonoBehaviour
         float step = fadeSeconds > 0f ? Time.unscaledDeltaTime / fadeSeconds : 1f;
         weight = Mathf.MoveTowards(weight, active ? 1f : 0f, step);
 
-        volume.weight = weight;
+        // One flash for the antenna jam: up and back down once over jamAlertSeconds.
+        float jam = 0f;
+        if (Time.unscaledTime < jamUntil && !LaunchSettings.MissionControlMode && jamAlertSeconds > 0f)
+        {
+            float u = 1f - (jamUntil - Time.unscaledTime) / jamAlertSeconds;
+            jam = Mathf.Sin(Mathf.Clamp01(u) * Mathf.PI);
+        }
+        bool jamShown = jam > weight;             // the tumble warning wins when both are on
+        float shown = Mathf.Max(weight, jam);
+
+        volume.weight = shown;
         // the strong blur (TumbleBlurFeature on the URP renderer) on the same camera, fading with the rest
         TumbleBlurFeature.TargetCamera = c;
         TumbleBlurFeature.Strength = blurBackground ? weight * strongBlur : 0f;
         TumbleBlurFeature.StartMetres = blurStart;
         TumbleBlurFeature.EndMetres = blurEnd;
-        dof.active = blurBackground;
+        dof.active = blurBackground && !jamShown;    // no blur for the jam alert
         vignette.active = redVignette;
 
-        bool show = weight > 0.01f;
+        bool show = shown > 0.01f;
         if (card.gameObject.activeSelf != show) card.gameObject.SetActive(show);
         if (!show) return;
 
@@ -243,6 +271,7 @@ public class TumbleWarning : MonoBehaviour
         float phase = Time.unscaledTime * pulseHz;
         float pulse = 0.5f + 0.5f * Mathf.Sin(phase * 2f * Mathf.PI);
         float k = pulse * flashAmount;
+        if (jamShown) { pulse = jam; k = jam; }     // a single flash instead of the slow pulse
         borderMat.color = Color.Lerp(Color.Lerp(cardColor, flashColor, 0.6f), flashColor, k);
         bang.color = Color.Lerp(flashColor, Color.white, k);
         if (leanBorder != null) leanBorder.color = borderMat.color;
@@ -260,9 +289,15 @@ public class TumbleWarning : MonoBehaviour
         float farDist = pm != null ? (pm.distance + behindMenuGap) / camScale : cardDistance;
         float dist = Mathf.Lerp(nearDist, Mathf.Max(nearDist, farDist), behindMenu);
         card.localPosition = new Vector3(0f, -0.04f * dist / cardDistance, dist);
-        card.localScale = Vector3.one * Mathf.Lerp(0.85f, 1f, weight) * (dist / cardDistance);
+        card.localScale = Vector3.one * Mathf.Lerp(0.85f, 1f, shown) * (dist / cardDistance);
 
-        if (Time.unscaledTime >= nextText)
+        if (jamShown)
+        {
+            title.text = Loc.T("warn_jam_title");
+            sub.text = Loc.T("warn_jam_sub");
+            nextText = 0f;                            // back to the tumble text straight away after
+        }
+        else if (Time.unscaledTime >= nextText)
         {
             nextText = Time.unscaledTime + 0.2f;
             title.text = Loc.T("warn_title");

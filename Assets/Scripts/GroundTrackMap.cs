@@ -58,12 +58,13 @@ public class GroundTrackMap : MonoBehaviour
     string Legend()
     {
         string solid = " (" + Loc.T("lg_solid") + ")", dashed = " (" + Loc.T("lg_dashed") + ")";
-        return Palette.Tag(craftColor) + Loc.T("lg_craft") + "</color>    " +
-               Palette.Tag(StationCol) + Loc.T("lg_gs") + "</color>    " +
-               Palette.Tag(Connected) + Loc.T("lg_connected") + "</color>    " +
-               Palette.Tag(SunlitCol) + Loc.T("lg_sunlit") + solid + "</color>    " +
-               Palette.Tag(EclipseCol) + Loc.T("lg_eclipse") + dashed + "</color>    " +
-               Palette.Tag(pastColor) + Loc.T("lg_past") + dashed + "</color>    " +
+        // three fixed lines (no wrapping), shrunk together until the widest one fits
+        return Palette.Tag(craftColor) + Loc.T("lg_craft") + "</color>      " +
+               Palette.Tag(StationCol) + Loc.T("lg_gs") + "</color>      " +
+               Palette.Tag(Connected) + Loc.T("lg_connected") + "</color>\n" +
+               Palette.Tag(SunlitCol) + Loc.T("lg_sunlit") + solid + "</color>      " +
+               Palette.Tag(EclipseCol) + Loc.T("lg_eclipse") + dashed + "</color>\n" +
+               Palette.Tag(pastColor) + Loc.T("lg_past") + dashed + "</color>      " +
                "<color=#7A8599>" + Loc.T("lg_night") + "</color>";
     }
     public Color nightColor = new Color(0.00f, 0.01f, 0.05f, 0.82f);   // alpha = how dark the night side is
@@ -88,8 +89,9 @@ public class GroundTrackMap : MonoBehaviour
     //  Building (called once by SatelliteInfoPanel)
     // ---------------------------------------------------------------------------------
 
-    /// <summary>Lay the map out inside a panel canvas. topPx / bottomPx leave room for the header and legend.</summary>
-    public void Build(RectTransform panel, float topPx, float bottomPx, float sidePx)
+    /// <summary>Lay the map out inside a panel canvas. topPx / bottomPx leave room for the header and legend;
+    /// bottomMarginPx keeps the legend clear of the panel's frame (it is part of bottomPx).</summary>
+    public void Build(RectTransform panel, float topPx, float bottomPx, float sidePx, float bottomMarginPx = 0f)
     {
         if (link == null) link = FindAnyObjectByType<VRLinkClient>();
         if (indicators == null) indicators = FindAnyObjectByType<SunEarthIndicators>();
@@ -135,7 +137,7 @@ public class GroundTrackMap : MonoBehaviour
         if (indicators != null && indicators.stations != null)
             foreach (var g in indicators.stations)
             {
-                var t = Label("Station " + g.name, mapRect, 13f);
+                var t = Label("Station " + g.name, mapRect, 17f);
                 t.text = g.name;
                 stationLabels.Add(t);
             }
@@ -145,15 +147,17 @@ public class GroundTrackMap : MonoBehaviour
         lr.anchorMin = new Vector2(0f, 0f);
         lr.anchorMax = new Vector2(1f, 0f);
         lr.pivot = new Vector2(0.5f, 0f);
-        lr.sizeDelta = new Vector2(-2f * sidePx, bottomPx - 6f);
-        lr.anchoredPosition = new Vector2(0f, 4f);
+        lr.sizeDelta = new Vector2(-2f * sidePx, bottomPx - 6f - bottomMarginPx);
+        lr.anchoredPosition = new Vector2(0f, 4f + bottomMarginPx);
         legend = lr.gameObject.AddComponent<TextMeshProUGUI>();
-        legend.fontSize = 15f;
+        legend.fontSize = 20f;
         legend.enableAutoSizing = true;
-        legend.fontSizeMin = 8f;
-        legend.fontSizeMax = 15f;
+        legend.fontSizeMin = 6f;
+        legend.fontSizeMax = 20f;
         legend.alignment = TextAlignmentOptions.Left;
-        legend.textWrappingMode = TextWrappingModes.NoWrap;
+        legend.textWrappingMode = TextWrappingModes.NoWrap;   // its own three lines; auto-size keeps them inside the panel
+        legend.overflowMode = TextOverflowModes.Truncate;
+        legend.lineSpacing = 4f;
         legend.richText = true;
     }
 
@@ -185,7 +189,7 @@ public class GroundTrackMap : MonoBehaviour
         var r = NewRect(name, parent);
         r.anchorMin = r.anchorMax = Vector2.zero;
         r.pivot = new Vector2(0f, 0.5f);
-        r.sizeDelta = new Vector2(160f, 20f);
+        r.sizeDelta = new Vector2(190f, 24f);
         var t = r.gameObject.AddComponent<TextMeshProUGUI>();
         t.fontSize = size;
         t.alignment = TextAlignmentOptions.Left;
