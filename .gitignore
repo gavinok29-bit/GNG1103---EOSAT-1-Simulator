@@ -76,3 +76,4 @@ crashlytics-build.properties
 
 # Plastic SCM metadata
 .plastic/
+ProjectSettings/QualitySettings.asset
