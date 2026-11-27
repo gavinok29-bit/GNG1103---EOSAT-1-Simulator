@@ -84,6 +84,9 @@ public class MenuButton : MonoBehaviour
 
     public void SetHover(bool on) { hovered = on; }
 
+    /// <summary>True while a pointer (controller laser or mouse) is on it.</summary>
+    public bool Hovered { get { return hovered; } }
+
     public void Click()
     {
         press = 1f;

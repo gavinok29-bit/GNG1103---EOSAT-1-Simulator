@@ -19,6 +19,12 @@ using UnityEngine.UI;
 //
 //  To change the tour, edit Timeline() below: each shot is a Shot(...) call with its caption,
 //  length in seconds and a function that places the camera (u goes 0 -> 1 over the shot).
+//
+//  Tools > EOSAT-1 > Record Mission Control Demo records MissionControlTimeline() instead: a 45 s
+//  video with no cards or captions, filmed like someone playing (first person, a little head sway):
+//  pressing START on the start screen, flying round the satellite in the simulator, then walking
+//  round the mission control room (the cameras, the telemetry monitors, the window onto orbit)
+//  (Recordings/EOSAT1_Mission_Control_Demo.mp4).
 //  Don't touch the keyboard or mouse while it records.
 // =====================================================================================
 
@@ -34,6 +40,8 @@ public class FeatureVideoDirector : MonoBehaviour
     /// <summary>Called once at the end with the number of frames written.</summary>
     public static Action<int> Finished;
     public static bool Running { get; private set; }
+    /// <summary>Record the 45 s mission control room + satellite demo (MissionControlTimeline) instead of the full tour.</summary>
+    public static bool MissionControlDemo;
 
     RenderTexture rt, capBlack, capWhite, composite;
     Material compositeMat;
@@ -77,7 +85,7 @@ public class FeatureVideoDirector : MonoBehaviour
         if (startedFrench) Loc.Toggle();
         startedSource = LaunchSettings.Source;
 
-        StartCoroutine(Timeline());
+        StartCoroutine(MissionControlDemo ? MissionControlTimeline() : Timeline());
     }
 
     void Update()
@@ -270,6 +278,235 @@ public class FeatureVideoDirector : MonoBehaviour
         Finish();
     }
 
+    // =================================================================================
+    //  The 45 second demo, played like a user would: the start screen (pressing START), flying round
+    //  the satellite, then the mission control room (no cards or captions)
+    //  (Tools > EOSAT-1 > Record Mission Control Demo)
+    // =================================================================================
+
+    Camera roomCam, videoCam;                 // videoCam: our own camera for the start screen shot
+    Vector3 roomRef;                          // where you stand when the room opens (the room's inside)
+
+    IEnumerator MissionControlTimeline()
+    {
+        Debug.Log("FeatureVideo: mission control demo started");
+        yield return Frames(0.5f, null);
+
+        // ---- the start screen: look at the menu, press START (4.5 s) ----
+        yield return MenuIntro();
+
+        // ---- the simulator: someone flying round EOSAT-1 with the sticks (16 s) ----
+        // Starts after the wings and antenna are out (no deployment in view), running at the normal x30.
+        yield return LoadSim(false);
+        float[] st = { 0f, 2.5f, 6.5f, 8f, 11.5f, 16f };                    // seconds
+        float[] az = { 75f, 75f, 15f, 15f, -20f, 30f };                     // stick left / right: round the satellite
+        float[] el = { 12f, 12f, 16f, 16f, 6f, 14f };                       // stick up / down: over / under it
+        float[] di = { 11.5f, 11.5f, 10.5f, 10.5f, 7f, 9f };                // grips: zoom
+        yield return Shot(1500, 30, true, true, null, null, 16f, u =>
+        {
+            float t = u * 16f;
+            Orbit(Keys(st, az, t), Keys(st, el, t), Keys(st, di, t), 0.3f);
+            Sway(rig != null ? rig.transform : null, t, 1f);
+        });
+
+        // ---- the mission control room: walking round it (24 s) ----
+        capture = false;
+        yield return LoadMissionControl();
+        MissionControl mc = MissionControl.Instance;
+        if (mc == null || roomCam == null) { Debug.LogWarning("FeatureVideo: the mission control room didn't open."); Finish(); yield break; }
+
+        Renderer main = mc.mainScreen, win = mc.windowScreen;
+        Bounds mainB = Union(main);
+        foreach (Renderer r in mc.tileScreens) if (r != null) mainB.Encapsulate(r.bounds);
+        Bounds left = Union(mc.leftTopScreen, mc.leftBottomScreen), right = Union(mc.rightTopScreen, mc.rightBottomScreen);
+        Bounds winB = Union(win);
+        Vector3 mainPos = Front(mainB, main, 0.8f), winFrom = Front(winB, win, 0.5f), winTo = Front(winB, win, 0.75f);
+        Vector3 mid = Vector3.Lerp(roomRef, mainPos, 0.45f);
+        //                         0 s       3.5 s                     7 s       12 s     15.5 s    19 s     24 s
+        float[] rt = { 0f, 3.5f, 7f, 12f, 15.5f, 19f, 24f };
+        Vector3[] rp = { roomRef, Vector3.Lerp(roomRef, mid, 0.6f), mid, mainPos, mid, winFrom, winTo };
+        Vector3[] rl = { mainB.center, left.center, mainB.center, mainB.center, right.center, winB.center, winB.center };
+        int rf = 0;
+        capture = true;
+        yield return Frames(24f, u =>
+        {
+            float t = u * 24f;
+            RoomPlace(Keys(rt, rp, t), Keys(rt, rl, t));
+            Sway(roomCam.transform, t + 40f, 1f);
+            rf++;
+            // picking cameras for the big screen from the tiles, while standing at the desk
+            if (rf == Mathf.RoundToInt(8.0f * Fps)) mc.OnButton("cam1");
+            if (rf == Mathf.RoundToInt(9.5f * Fps)) mc.OnButton("cam2");
+            if (rf == Mathf.RoundToInt(11.0f * Fps)) mc.OnButton("cam0");
+            if (rf == Mathf.RoundToInt(16.0f * Fps) && link != null) link.playbackSpeed = 60;   // the satellite moves along its path in the window
+        }, fadeIn: true, fadeOut: true);
+
+        Finish();
+    }
+
+    // Smoothly between keyframes (eased in and out at each key, like a person starting and stopping a move).
+    static float Keys(float[] t, float[] v, float x)
+    {
+        if (x <= t[0]) return v[0];
+        for (int i = 1; i < t.Length; i++)
+            if (x <= t[i]) return Mathf.Lerp(v[i - 1], v[i], Ease((x - t[i - 1]) / Mathf.Max(1e-4f, t[i] - t[i - 1])));
+        return v[v.Length - 1];
+    }
+
+    static Vector3 Keys(float[] t, Vector3[] v, float x)
+    {
+        if (x <= t[0]) return v[0];
+        for (int i = 1; i < t.Length; i++)
+            if (x <= t[i]) return Vector3.Lerp(v[i - 1], v[i], Ease((x - t[i - 1]) / Mathf.Max(1e-4f, t[i] - t[i - 1])));
+        return v[v.Length - 1];
+    }
+
+    // A person's head is never quite still: a small, slow drift and bob on top of where the camera is put.
+    static void Sway(Transform t, float seconds, float amount)
+    {
+        if (t == null) return;
+        float s = seconds * 0.35f;
+        float pitch = (Mathf.PerlinNoise(s, 1.3f) - 0.5f) * 2.4f * amount;
+        float yaw = (Mathf.PerlinNoise(2.7f, s) - 0.5f) * 3.2f * amount;
+        float roll = (Mathf.PerlinNoise(s * 0.7f, 5.1f) - 0.5f) * 1.2f * amount;
+        t.rotation = t.rotation * Quaternion.Euler(pitch, yaw, roll);
+        t.position += t.up * Mathf.Sin(seconds * 1.6f) * 0.006f * amount;
+    }
+
+    // The start screen from where you stand: you look over at the menu, glance at START, it lights up
+    // and is pressed (its own press animation), then the simulator loads.
+    IEnumerator MenuIntro()
+    {
+        MainMenu menu = MainMenu.Instance;
+        Camera player = Camera.main;
+        if (menu == null || menu.startButton == null || player == null) { Debug.LogWarning("FeatureVideo: no start screen to film."); yield break; }
+        foreach (PlatformLocomotion w in FindObjectsByType<PlatformLocomotion>(FindObjectsSortMode.None)) w.enabled = false;
+        foreach (MenuPointer p in FindObjectsByType<MenuPointer>(FindObjectsSortMode.None)) p.enabled = false;   // the mouse mustn't hover anything
+
+        // Film with a camera of our own: the platform's XR rig keeps putting its own camera back.
+        var vg = new GameObject("Video Menu Camera");
+        Camera cam = vg.AddComponent<Camera>();
+        cam.CopyFrom(player);
+        cam.targetTexture = null;
+        cam.stereoTargetEye = StereoTargetEyeMask.None;
+        cam.fieldOfView = 60f;
+        var pd = player.GetUniversalAdditionalCameraData();
+        var cd = cam.GetUniversalAdditionalCameraData();
+        if (pd != null && cd != null) cd.renderPostProcessing = pd.renderPostProcessing;
+        videoCam = cam;
+        EnsureTarget();
+        Debug.Log("FeatureVideo: filming the start screen with " + cam.name);
+
+        MenuButton start = menu.startButton;
+        Transform panel = menu.menuPanel != null ? menu.menuPanel.transform : start.transform.parent;
+        BoxCollider sc = start.GetComponent<BoxCollider>();
+        Vector3 startAt = sc != null ? sc.bounds.center : start.transform.position;
+        Vector3 eye = menu.transform.position - menu.transform.forward * 3.4f + Vector3.up * 1.6f;
+        Vector3 console = panel.position + Vector3.up * 1.4f;
+        Vector3 earthSide = console + menu.transform.right * 2.2f + Vector3.up * 0.6f;   // first looking out at the Earth
+        float[] kt = { 0f, 1.2f, 2.4f, 4.5f };
+        Vector3[] kp = { eye, eye, Vector3.Lerp(eye, console, 0.1f), Vector3.Lerp(eye, console, 0.16f) };
+        Vector3[] kl = { earthSide, Vector3.Lerp(earthSide, console, 0.6f), console, Vector3.Lerp(console, startAt, 0.6f) };
+        var dummy = new VideoMenuHandler();
+
+        capture = true;
+        int f = 0;
+        yield return Frames(4.5f, u =>
+        {
+            f++;
+            float t = u * 4.5f;
+            Vector3 pos = Keys(kt, kp, t), look = Keys(kt, kl, t);
+            cam.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(look - pos, Vector3.up));
+            Sway(cam.transform, t, 1f);
+            start.SetHover(t >= 2.6f);
+            if (f == Mathf.RoundToInt(3.4f * Fps))
+            {
+                start.handler = dummy;                                         // the press animation, not a scene load
+                start.Click();
+            }
+        }, fadeIn: true, fadeOut: true);
+        videoCam = null;
+        Destroy(vg);
+    }
+
+    // Takes the START button's click during the video (the video loads the simulator itself).
+    class VideoMenuHandler : IMenuHandler
+    {
+        public void OnButton(string id) { }
+    }
+
+    IEnumerator LoadMissionControl()
+    {
+        LaunchSettings.Source = LaunchSettings.DataSource.RecordedFile;
+        LaunchSettings.TutorialMode = false;
+        LaunchSettings.MarkChosen();
+        SceneManager.LoadScene(LaunchSettings.MissionControlScene);
+        yield return null;
+        yield return null;
+        for (int guard = 0; guard < 900; guard++)
+        {
+            Refs();
+            if (MissionControl.Instance != null && link != null && link.IsFilePlayback) break;
+            yield return null;
+        }
+        MissionControl mc = MissionControl.Instance;
+        if (mc == null || mc.playerCamera == null) yield break;
+        for (int i = 0; i < 45; i++) yield return null;           // the room hooks up its monitors
+
+        // The camera is driven by hand: nothing else moves it.
+        foreach (PlatformLocomotion w in FindObjectsByType<PlatformLocomotion>(FindObjectsSortMode.None)) w.enabled = false;
+        foreach (var t in mc.playerCamera.GetComponentsInParent<UnityEngine.InputSystem.XR.TrackedPoseDriver>(true)) t.enabled = false;
+        roomCam = mc.playerCamera;
+        roomRef = roomCam.transform.position;
+
+        if (link != null)
+        {
+            link.SeekTo(1480, false);                             // wings and antenna out
+            link.playbackSpeed = 30;
+            link.SetPaused(false);
+        }
+        mc.OnButton("cam0");
+        for (int i = 0; i < 30; i++) yield return null;
+        EnsureTarget();
+        roomCam.fieldOfView = 60f;                                 // the video's view (put back when it's done)
+    }
+
+    void RoomPlace(Vector3 pos, Vector3 look)
+    {
+        if (roomCam == null) return;
+        Vector3 f = look - pos;
+        if (f.sqrMagnitude < 1e-8f) return;
+        roomCam.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(f, Vector3.up));
+    }
+
+    static Bounds Union(params Renderer[] rs)
+    {
+        Bounds b = new Bounds();
+        bool any = false;
+        foreach (Renderer r in rs)
+        {
+            if (r == null) continue;
+            if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
+        }
+        return b;
+    }
+
+    // Straight in front of a screen (on the room's side), far enough that it fills `fill` of the frame.
+    Vector3 Front(Bounds b, Renderer screen, float fill)
+    {
+        Vector3 n = screen != null ? screen.transform.forward : Vector3.forward;
+        n.y = 0f;
+        if (n.sqrMagnitude < 1e-6f) n = Vector3.forward;
+        n.Normalize();
+        if (Vector3.Dot(n, roomRef - b.center) < 0f) n = -n;
+        float half = Mathf.Tan(30f * Mathf.Deg2Rad);
+        float w = Mathf.Max(Mathf.Abs(Vector3.Dot(b.size, new Vector3(n.z, 0f, -n.x))), 0.1f);
+        float d = Mathf.Max(b.size.y / fill / 2f / half, w / fill / 2f / (half * Width / Height));
+        Vector3 p = b.center + n * d;
+        p.y = Mathf.Lerp(p.y, roomRef.y, 0.3f);                   // nearer eye height
+        return p;
+    }
+
     // ---------------------------------------------------------------------------------
 
     /// <summary>One shot: jump to a mission time, settle off camera, then record for `seconds`.</summary>
@@ -456,7 +693,10 @@ public class FeatureVideoDirector : MonoBehaviour
     void EnsureTarget()
     {
         Camera c = null;
-        if (VRViewRig.Instance != null && VRViewRig.Instance.viewCamera != null) c = VRViewRig.Instance.viewCamera;
+        if (videoCam != null) c = videoCam;
+        else if (LaunchSettings.MissionControlMode && MissionControl.Instance != null && MissionControl.Instance.playerCamera != null)
+            c = MissionControl.Instance.playerCamera;             // in the room: its camera (the simulator's is off)
+        else if (VRViewRig.Instance != null && VRViewRig.Instance.viewCamera != null) c = VRViewRig.Instance.viewCamera;
         if (c == null) c = Camera.main;
         if (c == null)
             foreach (Camera k in FindObjectsByType<Camera>(FindObjectsSortMode.None))
@@ -467,7 +707,7 @@ public class FeatureVideoDirector : MonoBehaviour
         target = c;
         targetFovBefore = c.fieldOfView;
         c.targetTexture = rt;
-        if (VRViewRig.Instance != null && c == VRViewRig.Instance.viewCamera) c.fieldOfView = 60f;
+        if ((VRViewRig.Instance != null && c == VRViewRig.Instance.viewCamera) || c == roomCam || c == videoCam) c.fieldOfView = 60f;
         c.cullingMask &= ~(1 << CaptionLayer);
     }
 

@@ -213,23 +213,20 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         SceneManager.LoadSceneAsync(introScene);
     }
 
-    // Same as the TUTORIAL button on the intro screen: reload this scene in tour mode.
+    // Same as the TUTORIAL button on the intro screen: the tour runs on the intro screen's platform,
+    // so go back there and start it as soon as it opens.
     void StartTutorial()
     {
-        leaving = true;
-        LaunchSettings.TutorialMode = true;
-        LaunchSettings.MarkChosen();
-        SetLabel(bTutorial, Loc.T("menu_loading"));
-        if (LaunchSettings.MissionControlMode)
+        if (!Application.CanStreamedLevelBeLoaded(introScene))
         {
-            // from the mission control room: leave it and start the simulator in tour mode
-            LaunchSettings.MissionControlMode = false;
-            SceneManager.LoadSceneAsync(LaunchSettings.SimulatorScene, LoadSceneMode.Single);
+            Debug.LogWarning("PauseMenu: scene '" + introScene + "' is not in the build settings.");
             return;
         }
-        Scene s = SceneManager.GetActiveScene();
-        if (s.buildIndex >= 0) SceneManager.LoadSceneAsync(s.buildIndex);
-        else SceneManager.LoadSceneAsync(s.name);
+        leaving = true;
+        LaunchSettings.MissionControlMode = false;
+        LaunchSettings.StartTourOnIntro = true;
+        SetLabel(bTutorial, Loc.T("menu_loading"));
+        SceneManager.LoadSceneAsync(introScene, LoadSceneMode.Single);
     }
 
     void Refresh()
@@ -251,7 +248,7 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         SetLabel(bLanguage, Loc.T("menu_language"));
         SetLabel(bInfo, Loc.T(InfoSettings.Advanced ? "pause_info_adv" : "pause_info_std"));
         SetLabel(bPower, Loc.T(PowerSettings.Enabled ? "pause_power_on" : "pause_power_off"));
-        SetLabel(bColour, Loc.T(ColourSettings.ColourBlind ? "pause_colour_cb" : "pause_colour_std"));
+        SetLabel(bColour, Loc.T(ColourSettings.LabelKey));
         SetLabel(bVoice, !VoiceSettings.Supported ? Loc.T("pause_voice_na")
                          : Loc.T(VoiceSettings.Enabled ? "pause_voice_on" : "pause_voice_off"));
         SetLabel(bSettingsBack, Loc.T("menu_back"));

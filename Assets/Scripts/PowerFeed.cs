@@ -59,8 +59,16 @@ public class PowerFeed : MonoBehaviour
     public bool InEclipse { get; private set; }
     public VRLinkClient Link { get { return link; } }
 
-    /// <summary>Power data is in use: the POWER DATA setting is on, and not during the guided tour.</summary>
-    public static bool Active { get { return PowerSettings.Enabled && TutorialController.Instance == null; } }
+    /// <summary>Power data is in use: the POWER DATA setting is on, and not during the guided tour
+    /// (except on the tour's own power step, see <see cref="TutorialShowPower"/>).</summary>
+    public static bool Active
+    {
+        get { return (PowerSettings.Enabled && TutorialController.Instance == null) || TutorialShowPower; }
+    }
+
+    /// <summary>Set by the guided tour on its power step: shows the POWER panel and the flap glow for that
+    /// step only, whatever the POWER DATA setting.</summary>
+    public static bool TutorialShowPower;
 
     // ---- the history graph switch (key 6, or the button on the mission control power monitor) ----
     const string GraphPref = "EOSAT_PowerGraph";

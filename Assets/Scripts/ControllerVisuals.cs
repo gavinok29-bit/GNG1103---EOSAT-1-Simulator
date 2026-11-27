@@ -8,7 +8,8 @@ using UnityEngine.XR;
 //  ControllerVisuals — shows your two controllers in the simulator (the intro screen and
 //  mission control have their own on the XR Origin).
 //
-//  Uses Assets/EOSAT/Resources/ControllerModel.prefab (the same model as the intro screen).
+//  Uses the Meta Quest Touch Plus models (MetaControllerModel, the same as the intro screen and
+//  mission control), or Assets/EOSAT/Resources/ControllerModel.prefab if they aren't there.
 //  Each model follows its controller while the headset is on and that controller is tracked,
 //  and hides otherwise (desktop, controller asleep, mission control).
 //  The controllers live in the same tracking space as the head camera (VRViewRig's Look Pivot),
@@ -130,16 +131,19 @@ public class ControllerVisuals : MonoBehaviour
     void Start()
     {
         var prefab = Resources.Load<GameObject>(ModelResource);
-        if (prefab == null || rig == null || rig.lookPivot == null)
+        bool quest = MetaControllerModel.Available;
+        if ((prefab == null && !quest) || rig == null || rig.lookPivot == null)
         {
-            Debug.LogWarning("ControllerVisuals: " + ModelResource + " prefab or VRViewRig look pivot missing; controllers won't be shown.");
+            Debug.LogWarning("ControllerVisuals: controller model or VRViewRig look pivot missing; controllers won't be shown.");
             enabled = false;
             return;
         }
         lineMat = new Material(Shader.Find("Sprites/Default"));
         foreach (Hand h in new[] { left, right })
         {
-            h.model = Instantiate(prefab, rig.lookPivot, false).transform;
+            // the Meta Quest Touch Plus model (MetaControllerModel), or the old generic one without it
+            h.model = quest ? MetaControllerModel.Create(h.right, rig.lookPivot)
+                            : Instantiate(prefab, rig.lookPivot, false).transform;
             h.model.name = (h.right ? "Right" : "Left") + " Controller (visual)";
             h.laser = NewLine((h.right ? "Right" : "Left") + " Controller Laser", rig.lookPivot, laserWidth);
             BuildLabels(h);
@@ -230,26 +234,29 @@ public class ControllerVisuals : MonoBehaviour
 
     // ---- button labels -----------------------------------------------------------------
 
-    // Which part of the controller model each label points at (the model is the XR Interaction
-    // Toolkit's universal controller: Button_A = lower face button = A / X, Button_B = B / Y).
+    // Which part of the controller model each label points at. Each row lists the part in the Meta
+    // Quest Touch Plus model first, then in the XR Interaction Toolkit's universal controller
+    // (Button_A = lower face button = A / X, Button_B = B / Y).
     void BuildLabels(Hand h)
     {
         h.labelRoot = new GameObject((h.right ? "Right" : "Left") + " Controller Labels").transform;
         h.labelRoot.SetParent(h.model, false);
 
         string side = h.right ? "r" : "l";
-        // key, model part, row (0 = top). The text column sits beside the controller, away from the other hand.
+        // key, model parts, row (0 = top). The text column sits beside the controller, away from the other hand.
         var rows = h.right
-            ? new[] { new[] { "ctl_r_b", "Button_B" }, new[] { "ctl_r_a", "Button_A" }, new[] { "ctl_r_stick", "ThumbStick" },
-                      new[] { "ctl_r_trigger", "Trigger" }, new[] { "ctl_r_grip", "Bumper" } }
-            : new[] { new[] { "ctl_l_y", "Button_B" }, new[] { "ctl_l_x", "Button_A" }, new[] { "ctl_l_stick", "ThumbStick" },
-                      new[] { "ctl_l_menu", "Button_Home" }, new[] { "ctl_l_trigger", "Trigger" }, new[] { "ctl_l_grip", "Bumper" } };
+            ? new[] { new[] { "ctl_r_b", "b_button_b", "Button_B" }, new[] { "ctl_r_a", "b_button_a", "Button_A" },
+                      new[] { "ctl_r_stick", "right_b_thumbstick", "ThumbStick" },
+                      new[] { "ctl_r_trigger", "right_b_trigger_front", "Trigger" }, new[] { "ctl_r_grip", "right_b_trigger_grip", "Bumper" } }
+            : new[] { new[] { "ctl_l_y", "b_button_y", "Button_B" }, new[] { "ctl_l_x", "b_button_x", "Button_A" },
+                      new[] { "ctl_l_stick", "left_b_thumbstick", "ThumbStick" }, new[] { "ctl_l_menu", "left_b_button_oculus", "Button_Home" },
+                      new[] { "ctl_l_trigger", "left_b_trigger_front", "Trigger" }, new[] { "ctl_l_grip", "left_b_trigger_grip", "Bumper" } };
 
         float sideX = h.right ? 0.075f : -0.075f;
         for (int i = 0; i < rows.Length; i++)
         {
             var l = new Label { key = rows[i][0] };
-            l.anchor = PartCentre(h.model, rows[i][1]);
+            l.anchor = PartCentre(h.model, rows[i][1], rows[i][2]);
             l.offset = new Vector3(sideX, 0.065f - i * 0.022f, l.anchor.z * 0.3f);
 
             var go = new GameObject("Label " + rows[i][0]);
@@ -276,15 +283,16 @@ public class ControllerVisuals : MonoBehaviour
         h.labelRoot.gameObject.SetActive(false);
     }
 
-    static Vector3 PartCentre(Transform model, string part)
+    static Vector3 PartCentre(Transform model, params string[] parts)
     {
-        foreach (Transform t in model.GetComponentsInChildren<Transform>(true))
-        {
-            if (t.name != part) continue;
-            Renderer r = t.GetComponent<Renderer>();
-            Vector3 world = r != null ? r.bounds.center : t.position;
-            return model.InverseTransformPoint(world);
-        }
+        foreach (string part in parts)
+            foreach (Transform t in model.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name != part) continue;
+                Renderer r = t.GetComponent<Renderer>();
+                Vector3 world = r != null && !(r is SkinnedMeshRenderer) ? r.bounds.center : t.position;
+                return model.InverseTransformPoint(world);
+            }
         return Vector3.zero;
     }
 

@@ -382,9 +382,7 @@ public static class MissionControlBuilder
         const float w = 6.4f, h = 2.8f, y = 2.3f;
         Box(win, "Frame", new Vector3(0f, y, 0.08f), new Vector3(w + 0.3f, h + 0.3f, 0.12f), m.grey, true);
         ctrl.windowScreen = Screen(win, "View", new Vector3(0f, y, -0.0f), new Vector2(w, h), off);
-        // window bars so it reads as a window, not a screen
-        Box(win, "Bar", new Vector3(-w / 6f, y, -0.04f), new Vector3(0.07f, h, 0.06f), m.grey, false);
-        Box(win, "Bar", new Vector3(w / 6f, y, -0.04f), new Vector3(0.07f, h, 0.06f), m.grey, false);
+        // no dividing bars: one seamless view of orbit
         Box(win, "Sill", new Vector3(0f, y - h / 2f - 0.12f, -0.15f), new Vector3(w + 0.5f, 0.08f, 0.35f), m.grey, true);
         ctrl.windowLabel = IntroScreenBuilder.Text(win, "Window Label", new Vector3(0f, y + h / 2f + 0.35f, -0.02f), new Vector2(4f, 0.25f), 2.5f,
                                                    TextAlignmentOptions.Center, new Color(0.45f, 0.85f, 1f), true);

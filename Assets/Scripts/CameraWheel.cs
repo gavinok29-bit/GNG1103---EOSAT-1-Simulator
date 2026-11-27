@@ -272,7 +272,7 @@ public class CameraWheel : MonoBehaviour
             p = handPos.ReadValue<Vector3>(); r = handRot.ReadValue<Quaternion>();
         }
         else return false;
-        ray = new Ray(space.TransformPoint(p), (space.rotation * r) * Vector3.forward);
+        ray = new Ray(space.TransformPoint(VRViewRig.HandPoint(p)), (space.rotation * r) * Vector3.forward);
         return true;
     }
 

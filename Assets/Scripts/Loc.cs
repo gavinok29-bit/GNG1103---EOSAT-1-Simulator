@@ -207,6 +207,13 @@ public static class Loc
         { "menu_missioncontrol", new[] { "MISSION CONTROL VIEW",         "VUE CENTRE DE CONTRÔLE" } },
         { "menu_language",   new[] { "LANGUAGE: ENGLISH",                "LANGUE : FRANÇAIS" } },
         { "menu_back",       new[] { "BACK",                             "RETOUR" } },
+        { "start_title",     new[] { "READY TO START",                   "PRÊT À DÉMARRER" } },
+        { "start_file",      new[] { "Press A on the right controller (or Space) to start the simulation.",
+                                     "Appuyez sur A sur la manette droite (ou Espace) pour lancer la simulation." } },
+        { "start_live",      new[] { "Live data from the mission simulator. Press A (or Space) to begin.",
+                                     "Données en direct du simulateur de mission. Appuyez sur A (ou Espace) pour commencer." } },
+        { "menu_settings_note", new[] { "Saved for the simulator and the mission control room.",
+                                        "Conservés pour le simulateur et le centre de contrôle." } },
         { "tut_title",       new[] { "TUTORIAL",                         "TUTORIEL" } },
         { "tut_body",        new[] {
             "Full tutorial coming soon. Quick reference:\n\n" +
@@ -237,8 +244,8 @@ public static class Loc
         { "pause_note_live", new[] { "Live data keeps running",          "Les données en direct continuent" } },
         { "pause_hint",      new[] { "Trigger, A or left click: select     Menu button / Esc: back",
                                      "Gâchette, A ou clic gauche : choisir     Bouton menu / Échap : retour" } },
-        { "pause_tutorial_note", new[] { "Restarts the simulation as the guided tour",
-                                         "Relance la simulation en visite guidée" } },
+        { "pause_tutorial_note", new[] { "Goes back to the platform for the guided tour",
+                                         "Retourne à la plateforme pour la visite guidée" } },
         { "pause_show_keyboard", new[] { "SHOW KEYBOARD",                "VOIR LE CLAVIER" } },
         { "pause_show_vr",   new[] { "SHOW VR HEADSET",                  "VOIR LE CASQUE RV" } },
         { "pause_info_std",  new[] { "PANEL INFO: STANDARD",             "INFO DES PANNEAUX : STANDARD" } },
@@ -342,7 +349,9 @@ public static class Loc
         { "lg_solid",        new[] { "solid",                            "plein" } },
         { "lg_dashed",       new[] { "dashed",                           "pointillé" } },
         { "pause_colour_std",new[] { "COLOURS: STANDARD",                "COULEURS : STANDARD" } },
-        { "pause_colour_cb", new[] { "COLOURS: COLOUR-BLIND SAFE",       "COULEURS : DALTONISME" } },
+        { "pause_colour_deut", new[] { "COLOURS: DEUTERANOPE",           "COULEURS : DEUTÉRANOPE" } },
+        { "pause_colour_prot", new[] { "COLOURS: PROTANOPE",             "COULEURS : PROTANOPE" } },
+        { "pause_colour_trit", new[] { "COLOURS: TRITANOPE",             "COULEURS : TRITANOPE" } },
         { "axis_imager",     new[] { "IMAGER",                           "IMAGEUR" } },
 
         // ---- readout ---------------------------------------------------------------

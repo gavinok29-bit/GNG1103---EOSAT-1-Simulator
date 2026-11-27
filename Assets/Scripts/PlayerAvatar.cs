@@ -102,7 +102,13 @@ public class PlayerAvatar : MonoBehaviour
 
         // the controllers in its hands
         var prefabCtl = Resources.Load<GameObject>(ControllerVisuals.ModelResource);
-        if (prefabCtl != null)
+        if (MetaControllerModel.Available)
+        {
+            gloveL = MetaControllerModel.Create(false, transform);   // the Meta Quest Touch Plus pair
+            gloveR = MetaControllerModel.Create(true, transform);
+            SetLayer(gloveL, AvatarLayer); SetLayer(gloveR, AvatarLayer);
+        }
+        else if (prefabCtl != null)
         {
             gloveL = Instantiate(prefabCtl, transform, false).transform;
             gloveR = Instantiate(prefabCtl, transform, false).transform;
@@ -194,10 +200,11 @@ public class PlayerAvatar : MonoBehaviour
 
         // the same controller model as in the simulator, in each glove
         var prefab = Resources.Load<GameObject>(ControllerVisuals.ModelResource);
-        if (prefab != null)
+        if (prefab != null || MetaControllerModel.Available)
             foreach (Transform h in new[] { handL, handR })
             {
-                Transform m = Instantiate(prefab, h, false).transform;
+                Transform m = MetaControllerModel.Available ? MetaControllerModel.Create(h == handR, h)
+                                                            : Instantiate(prefab, h, false).transform;
                 m.localScale = Vector3.one * 10f;                // undo the glove's 0.1 scale
                 SetLayer(m, AvatarLayer);
             }

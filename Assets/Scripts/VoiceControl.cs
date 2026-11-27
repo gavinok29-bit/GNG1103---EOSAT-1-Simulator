@@ -27,9 +27,9 @@ using UnityEngine.Windows.Speech;
 //  headset's built-in microphone.
 //  Uses Windows' own offline speech recognition (UnityEngine.Windows.Speech), so it works in
 //  the Editor and Windows builds with no extra packages. Windows speech always hears Windows'
-//  DEFAULT recording device, so the Quest's mic ("Headset Microphone (Oculus Virtual Audio
-//  Device)" over Link / Air Link) must be the default input in Windows Sound settings. When the
-//  headset goes on, this checks that mic is connected and shows a message if it isn't.
+//  DEFAULT recording device, so while listening WindowsDefaultMic makes the Quest's mic
+//  ("Headset Microphone (Oculus Virtual Audio Device)" over Link / Air Link) the default, and
+//  puts the previous one back when it stops. If that mic isn't connected, a message says so.
 //  On other platforms it does nothing. Turn it on/off in the pause menu: SETTINGS > VOICE.
 //  Nothing needs setting up: it creates itself in the simulator and the mission control room.
 // =====================================================================================
@@ -226,11 +226,11 @@ public class VoiceControl : MonoBehaviour
             Debug.Log("VoiceControl: Windows speech recognition isn't available on this computer; voice commands are off.");
             return;
         }
-        // Windows speech hears the Windows *default* recording device. Check the headset's own mic
-        // is there, and say so if not (it has to be the default: Windows Sound settings > Input).
-        string mic = HeadsetMicrophone();
+        // Windows speech hears the Windows *default* recording device, so make the headset's own mic
+        // the default while listening (WindowsDefaultMic puts the old one back afterwards).
+        string mic = WindowsDefaultMic.UseHeadsetMic(HeadsetMicNames) ?? HeadsetMicrophone();
         if (mic != null)
-            Debug.Log("VoiceControl: headset microphone found: \"" + mic + "\". Make sure it is the Windows default input.");
+            Debug.Log("VoiceControl: listening through the headset microphone: \"" + mic + "\".");
         else
         {
             Debug.LogWarning("VoiceControl: no headset microphone found. Connect the headset with Link / Air Link and make " +
@@ -264,6 +264,7 @@ public class VoiceControl : MonoBehaviour
     void StopListening()
     {
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN || UNITY_WSA
+        WindowsDefaultMic.Restore();
         if (recognizer == null) return;
         try
         {
@@ -300,6 +301,7 @@ public class VoiceControl : MonoBehaviour
             {
                 armedUntil = Time.unscaledTime + listenSeconds;
                 Toast(Loc.T("voice_listening"), listenSeconds);
+                MicIndicator.Listening(listenSeconds);
                 LeanSkin.Click(Camera.main != null ? Camera.main.transform.position : Vector3.zero);
                 return;
             }
@@ -317,6 +319,7 @@ public class VoiceControl : MonoBehaviour
             if (string.Equals(kv.Key, phrase, StringComparison.OrdinalIgnoreCase)) { id = kv.Value; break; }
         if (id == null) return;
         armedUntil = -1f;
+        MicIndicator.Heard();
         if (Do(id)) Toast(Loc.F("voice_heard", phrase), 2.5f);
     }
 

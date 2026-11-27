@@ -3,104 +3,113 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
-using UnityEngine.XR;
+using TrackedPoseDriver = UnityEngine.InputSystem.XR.TrackedPoseDriver;
 
 // =====================================================================================
-//  TutorialController — the guided tour, started by the TUTORIAL button on the intro screen.
+//  TutorialController — the guided tour, started by TUTORIAL on the intro screen (or in the
+//  pause menu's SETTINGS, which brings you back to the intro screen first).
 //
-//  It runs inside the real simulator scene ("tour mode"), so what you see is always what the
-//  simulator really looks like:
-//    * the recording is paused at a moment where everything is deployed
-//    * a second camera takes a live "screenshot" of the scene and shows it on a big screen
-//      in front of you; each step keeps one thing sharp (an object, a panel, or single lines
-//      of a panel) and blurs + darkens the rest, with a pulsing yellow outline
-//    * a caption under the screen explains it in plain words (English or French)
+//  It runs on the starting platform. The menu console makes way for a big screen, and the
+//  real simulator runs on it: the simulator scene is loaded alongside the platform (like the
+//  mission control room does) and filmed from the camera you're controlling.
 //
-//  Next:  A / right trigger, or Right arrow / Space / Enter / left click
-//  Back:  X / left trigger, or Left arrow / Backspace
-//  Leave: menu button (left) or Esc         Re-centre the screen: left stick click or C
+//    * a caption card under the screen says what to do (English or French)
+//    * reading steps go on with NEXT (point at it and pull the trigger, or click it)
+//    * doing steps wait until you've really done it (looked around, started the simulation,
+//      flown round the satellite, switched cameras ...), then say DONE and move on
+//    * the last step lets you try everything, then ENTER SIMULATION goes into the real
+//      simulator (MAIN MENU goes back); the menu button or Esc leaves at any time
 //
-//  Nothing needs setting up: it creates itself when the simulator scene loads in tour mode.
+//  The two worlds share one space, so they're kept apart with a layer, as in mission control:
+//  the platform (and this tour's screen and card) goes on layer 30, your headset camera only
+//  draws that layer, and the screen's camera draws everything else.
+//
+//  The steps' text is in TutorialSteps.cs. Nothing needs setting up: MainMenu calls Begin().
 // =====================================================================================
 
-[DefaultExecutionOrder(105)]   // after VRLinkClient/VRViewRig, before the panels turn to face the camera
-public partial class TutorialController : MonoBehaviour   // the step texts are in TutorialSteps.cs
+[DefaultExecutionOrder(130)]   // after VRViewRig (100) and the panels (110): the screen camera follows the view
+public partial class TutorialController : MonoBehaviour, IMenuHandler   // the step texts are in TutorialSteps.cs
 {
     public static TutorialController Instance { get; private set; }
 
-    public string introScene = "StartingScreen";
+    /// <summary>The platform's layer during the tour (the same layer mission control uses for its room).</summary>
+    public const int PlatformLayer = MissionControl.Layer;
+
     public double tourTime = 1480;            // T+0:24:40: wings and antenna out, next event coming up
-    public float screenDistance = 2.8f;
-    public float screenWidth = 3.4f;
+    public float startDistance = 7f;          // free camera distance at the start: a good look at the satellite
+    public Vector2 screenSize = new Vector2(3.2f, 1.8f);
     public Color highlightColor = new Color(1f, 0.82f, 0.2f, 1f);
+    public Color doneColor = new Color(0.45f, 1f, 0.55f, 1f);
+    public Color frameColor = new Color(0.3f, 0.85f, 1f, 0.95f);
+    public Color cardColor = new Color(0.03f, 0.06f, 0.11f, 0.97f);
 
-    const int UiLayer = 5;                    // the built-in "UI" layer: seen by you, hidden from the screenshot camera
-
-    enum Shot { Wide, Satellite, Earth, Sun, Panels, PanelPos, PanelEvents, PanelTime, PanelMap }
-    enum Target { None, Page, Object, Panel, Lines }
+    enum Goal { Next, LookAround, Play, PauseThenPlay, Orbit, Zoom, PanelsOffOn, CameraOnboard, CameraFree, Finish }
 
     class Step
     {
-        public Shot shot;
-        public Target target;
+        public Goal goal;
+        public bool sim;                      // needs the simulator on the screen
         public string titleEn, bodyEn, titleFr, bodyFr;
-        public string obj;                    // satellite / earth / sun / sunLabel
-        public bool ellipse;
-        public int panel = -1, first, last, page = -1;
     }
+
+    MainMenu menu;
+    Scene platformScene, simScene;
+    readonly List<GameObject> platformRoots = new List<GameObject>();
+    readonly bool[] ignoredBefore = new bool[32];
+    Camera headCam;
+    PlatformLocomotion walk;
+    MenuPointer pointer;
 
     VRLinkClient link;
     VRViewRig rig;
     SatelliteInfoPanel panels;
-    SunEarthIndicators indicators;
     PlaybackController playback;
+    bool simReady;
 
-    Camera cap;
+    Transform ui, wheel, screenRoot;
+    Camera screenCam;
     RenderTexture rt;
     Material screenMat;
-    Transform ui;
-    TextMeshPro pageText, titleText, bodyText, footerText;
+    TextMeshPro screenText, progressText, titleText, bodyText, statusText, wheelTitle;
+    MenuButton bNext, bEnter, bMenu;
+    readonly MenuButton[] wheelButtons = new MenuButton[5];
+    bool wheelOpen;
+    InputAction leave, wheelKey;
+    readonly List<Object> owned = new List<Object>();
+
     List<Step> steps;
     int index = -1;
-    bool ready, shotPlaced;
-    readonly List<Outline> hiddenOutlines = new List<Outline>();
-    InputAction next, back, leave, recenter;
+    bool ready, done, leaving;
+    float doneAt, nextRelayer;
+
+    // what each doing step watches
+    float yawRef, yawMin, yawMax, zoomRef;
+    Quaternion orbitRef;
+    bool saw;
+
+    static string L(string en, string fr) { return Loc.IsFrench ? fr : en; }
 
     // ---------------------------------------------------------------------------------
-    //  Start automatically when the simulator scene loads in tour mode
+    //  Start / stop
     // ---------------------------------------------------------------------------------
 
-    static bool hooked;
-
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    static void Hook()
+    /// <summary>Start the tour on the intro screen's platform.</summary>
+    public static void Begin(MainMenu menu)
     {
-        if (hooked) return;
-        hooked = true;
-        SceneManager.sceneLoaded += (s, m) => TryStart();
-        TryStart();
-    }
-
-    static void TryStart()
-    {
-        if (!LaunchSettings.TutorialMode || Instance != null) return;
-        var l = FindAnyObjectByType<VRLinkClient>();
-        if (l == null) return;
-        var go = new GameObject("Tutorial (tour mode)");
-        go.AddComponent<TutorialController>().link = l;
+        if (Instance != null) return;
+        var go = new GameObject("Tutorial (platform tour)");
+        go.layer = PlatformLayer;
+        go.AddComponent<TutorialController>().menu = menu;
     }
 
     void Awake()
     {
         Instance = this;
-        next = Btn("Tour Next", "<Keyboard>/rightArrow", "<Keyboard>/space", "<Keyboard>/enter", "<Mouse>/leftButton",
-                   "<XRController>{RightHand}/{PrimaryButton}", "<XRController>{RightHand}/{TriggerButton}");
-        back = Btn("Tour Back", "<Keyboard>/leftArrow", "<Keyboard>/backspace",
-                   "<XRController>{LeftHand}/{PrimaryButton}", "<XRController>{LeftHand}/{TriggerButton}");
         leave = Btn("Tour Leave", "<Keyboard>/escape", "<XRController>{LeftHand}/{MenuButton}");
-        recenter = Btn("Tour Recenter", "<Keyboard>/c", "<XRController>{LeftHand}/{Primary2DAxisClick}");
+        wheelKey = Btn("Tour Camera Wheel", "<Keyboard>/e", "<XRController>{RightHand}/{SecondaryButton}");   // B
     }
 
     static InputAction Btn(string name, params string[] bindings)
@@ -111,186 +120,300 @@ public partial class TutorialController : MonoBehaviour   // the step texts are 
         return a;
     }
 
+    void OnEnable() { Loc.Changed += RefreshText; }
+    void OnDisable() { Loc.Changed -= RefreshText; }
+
     void OnDestroy()
     {
         if (Instance == this) Instance = null;
-        if (ViewFocus.Override == cap) ViewFocus.Override = null;
-        if (panels != null) panels.Unfreeze();
-        foreach (Outline o in hiddenOutlines) if (o != null) o.enabled = true;
-        foreach (var a in new[] { next, back, leave, recenter }) if (a != null) a.Dispose();
-        if (rt != null) { rt.Release(); Destroy(rt); }
-        if (screenMat != null) Destroy(screenMat);
+        LaunchSettings.TutorialMode = false;
+        if (ViewFocus.Override == screenCam && screenCam != null) ViewFocus.Override = null;
+        for (int i = 0; i < 32; i++)
+            if (i != PlatformLayer) Physics.IgnoreLayerCollision(PlatformLayer, i, ignoredBefore[i]);
+        foreach (InputAction a in new[] { leave, wheelKey }) if (a != null) a.Dispose();
+        if (rt != null) rt.Release();
+        foreach (Object o in owned) if (o != null) Destroy(o);
     }
 
     IEnumerator Start()
     {
-        if (link == null) link = FindAnyObjectByType<VRLinkClient>();
-        rig = VRViewRig.Instance != null ? VRViewRig.Instance : FindAnyObjectByType<VRViewRig>();
-        panels = FindAnyObjectByType<SatelliteInfoPanel>();
-        indicators = FindAnyObjectByType<SunEarthIndicators>();
-        playback = FindAnyObjectByType<PlaybackController>();
+        platformScene = gameObject.scene;
+        walk = FindAnyObjectByType<PlatformLocomotion>();
+        pointer = FindAnyObjectByType<MenuPointer>();
+        headCam = walk != null && walk.viewCamera != null ? walk.viewCamera
+                : pointer != null && pointer.viewCamera != null ? pointer.viewCamera : Camera.main;
 
-        // The tour drives everything: no time controls, no flying around.
-        if (playback != null) playback.enabled = false;
-        if (rig != null) rig.enabled = false;
+        if (menu != null)
+        {
+            if (menu.menuPanel != null) menu.menuPanel.SetActive(false);     // the screen takes the console's place
+            if (menu.tutorialPanel != null) menu.tutorialPanel.SetActive(false);
+        }
+        PlacePlayer();
+        steps = BuildSteps();
+        BuildUi();
+        SeparatePlatform();
+        ready = true;
+        Show(0);
+        yield return LoadSimulator();
+    }
 
-        // No white outline around the satellite during the tour (QuickOutline).
-        if (link != null && link.satellite != null)
-            foreach (Outline o in link.satellite.GetComponentsInChildren<Outline>(true))
-                if (o.enabled) { o.enabled = false; hiddenOutlines.Add(o); }
+    // Stand in the usual spot, facing the console (where the screen now is).
+    void PlacePlayer()
+    {
+        if (walk == null || menu == null) return;
+        Transform root = menu.transform;
+        Vector3 fwd = root.forward; fwd.y = 0f;
+        if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward;
+        fwd.Normalize();
+        Vector3 at = root.position - fwd * 2.8f;
+        at.y = walk.transform.position.y;
+        CharacterController cc = walk.body;
+        bool was = cc != null && cc.enabled;
+        if (cc != null) cc.enabled = false;
+        walk.transform.SetPositionAndRotation(at, Quaternion.LookRotation(fwd, Vector3.up));
+        if (cc != null) cc.enabled = was;
+    }
 
+    // Everything on the platform goes on its own layer, seen by your headset and lit by its own lights;
+    // the simulator (loaded next) stays on the others and never collides with the platform.
+    void SeparatePlatform()
+    {
+        foreach (GameObject r in platformScene.GetRootGameObjects()) platformRoots.Add(r);
+        Relayer();
+        for (int i = 0; i < 32; i++)
+        {
+            if (i == PlatformLayer) continue;
+            ignoredBefore[i] = Physics.GetIgnoreLayerCollision(PlatformLayer, i);
+            Physics.IgnoreLayerCollision(PlatformLayer, i, true);
+        }
+        foreach (GameObject r in platformRoots)
+        {
+            foreach (Light l in r.GetComponentsInChildren<Light>(true)) l.cullingMask = 1 << PlatformLayer;
+            foreach (Camera c in r.GetComponentsInChildren<Camera>(true))
+                if (c.targetTexture == null) c.cullingMask = 1 << PlatformLayer;
+        }
+        if (headCam != null) headCam.cullingMask = 1 << PlatformLayer;
+        if (pointer != null) pointer.raycastMask = 1 << PlatformLayer;
+    }
+
+    // Also run now and then: buttons build their skins when they first show.
+    void Relayer()
+    {
+        foreach (GameObject r in platformRoots) if (r != null) SetPlatformLayer(r.transform);
+    }
+
+    static void SetPlatformLayer(Transform t)
+    {
+        // volumes keep their layer: the cameras' volume masks pick them up by it
+        if (t.gameObject.layer != PlatformLayer && t.GetComponent<Volume>() == null) t.gameObject.layer = PlatformLayer;
+        foreach (Transform c in t) SetPlatformLayer(c);
+    }
+
+    IEnumerator LoadSimulator()
+    {
+        LaunchSettings.TutorialMode = true;    // the simulator plays the built-in recording, with no pause menu
+        LaunchSettings.MarkChosen();
+        string scene = LaunchSettings.SimulatorScene;
+        if (!Application.CanStreamedLevelBeLoaded(scene))
+        {
+            screenText.text = "Simulator scene '" + scene + "' is not in the build settings.";
+            yield break;
+        }
+        AsyncOperation op = SceneManager.LoadSceneAsync(scene, LoadSceneMode.Additive);
+        while (!op.isDone) yield return null;
+        simScene = SceneManager.GetSceneByName(scene);
+        yield return null;                     // let the simulator's Start methods run
+        yield return null;
+
+        HookSimulator();
         float wait = 0f;
-        while ((link == null || !link.IsFilePlayback) && wait < 5f) { wait += Time.unscaledDeltaTime; yield return null; }
+        while ((link == null || !link.IsFilePlayback) && wait < 8f) { wait += Time.unscaledDeltaTime; yield return null; }
         if (link != null && link.IsFilePlayback)
         {
             link.SeekTo(tourTime, false);
             link.SetPaused(true);
         }
-
-        steps = BuildSteps();
-        CreateCaptureCamera();
-        PlaceViewer();
-        yield return new WaitForSecondsRealtime(0.4f);   // let the headset report its position
-        BuildUi();
-
-        // Turn the info panels toward the panel overview shot once and keep them there.
-        // (They normally turn to face the camera; the camera frames the panels, so both would
-        // keep chasing each other and the view would circle round the Earth.)
-        PlaceShot(Shot.Panels);
-        if (panels != null) panels.FaceAndFreeze(cap.transform.position);
-
-        ready = true;
-        Show(0);
-    }
-
-    // ---------------------------------------------------------------------------------
-    //  Cameras and the floating screen
-    // ---------------------------------------------------------------------------------
-
-    void CreateCaptureCamera()
-    {
-        var go = new GameObject("Tutorial Screenshot Camera");
-        go.transform.SetParent(transform, false);
-        cap = go.AddComponent<Camera>();
-        Camera src = rig != null && rig.viewCamera != null ? rig.viewCamera : Camera.main;
-        if (src != null) cap.CopyFrom(src);
-        cap.stereoTargetEye = StereoTargetEyeMask.None;
-        cap.fieldOfView = 60f;
-        cap.nearClipPlane = 0.1f;
-        cap.farClipPlane = 20000f;
-        cap.cullingMask &= ~(1 << UiLayer);
-        rt = new RenderTexture(1920, 1080, 24) { name = "Tutorial Screenshot", useMipMap = true, autoGenerateMips = true };
-        rt.Create();
-        cap.targetTexture = rt;
-        var data = cap.GetUniversalAdditionalCameraData();
-        if (data != null) data.renderPostProcessing = true;
-        ViewFocus.Override = cap;     // panels and labels turn toward the screenshot
-    }
-
-    // Put the viewer a little way from the satellite, looking at it, with the screen in between.
-    void PlaceViewer()
-    {
-        if (rig == null || link == null || link.satellite == null) return;
-        Vector3 sat = link.satellite.position;
-        Vector3 dE = link.earth != null ? (link.earth.position - sat).normalized : Vector3.forward;
-        Vector3 flat = new Vector3(-dE.x, 0f, -dE.z);
-        if (flat.sqrMagnitude < 1e-4f) flat = Vector3.back;
-        Vector3 pos = sat + flat.normalized * 26f;
-        Vector3 toSat = sat - pos; toSat.y = 0f;
-        rig.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(toSat.normalized, Vector3.up));
-        if (rig.lookPivot != null)
+        if (rig != null)
         {
-            rig.lookPivot.localRotation = Quaternion.identity;
-            rig.lookPivot.localPosition = XRSettings.isDeviceActive && rig.viewCamera != null
-                ? -rig.viewCamera.transform.localPosition : Vector3.zero;
+            rig.SetView(VRViewRig.View.Orbit);
+            rig.orbitDistance = startDistance;
         }
+        BuildScreenCamera();
+        simReady = true;
+        Show(index);                           // the current step can start now
     }
+
+    // The simulator's own cameras, ears, head tracking and camera wheel are off: you're on the platform.
+    void HookSimulator()
+    {
+        foreach (GameObject root in simScene.GetRootGameObjects())
+        {
+            foreach (Camera c in root.GetComponentsInChildren<Camera>(true)) c.enabled = false;
+            foreach (AudioListener a in root.GetComponentsInChildren<AudioListener>(true)) a.enabled = false;
+            foreach (TrackedPoseDriver t in root.GetComponentsInChildren<TrackedPoseDriver>(true)) t.enabled = false;
+            foreach (Light l in root.GetComponentsInChildren<Light>(true)) l.cullingMask &= ~(1 << PlatformLayer);
+        }
+        link = FindAnyObjectByType<VRLinkClient>();
+        rig = VRViewRig.Instance != null ? VRViewRig.Instance : FindAnyObjectByType<VRViewRig>();
+        panels = FindAnyObjectByType<SatelliteInfoPanel>();
+        playback = FindAnyObjectByType<PlaybackController>();
+        if (panels != null) panels.allowGrab = false;
+        DisableSimExtras();
+    }
+
+    // The simulator's camera wheel and controller models (made at its start) belong to its own camera.
+    void DisableSimExtras()
+    {
+        if (!simScene.IsValid() || !simScene.isLoaded) return;
+        foreach (CameraWheel w in FindObjectsByType<CameraWheel>(FindObjectsSortMode.None)) if (w.enabled) w.enabled = false;
+        foreach (ControllerVisuals c in FindObjectsByType<ControllerVisuals>(FindObjectsSortMode.None)) if (c.enabled) c.enabled = false;
+    }
+
+    void BuildScreenCamera()
+    {
+        var go = new GameObject("Tour Screen Camera");
+        go.transform.SetParent(transform, false);
+        screenCam = go.AddComponent<Camera>();
+        Camera src = rig != null ? rig.viewCamera : null;
+        if (src != null) { screenCam.clearFlags = src.clearFlags; screenCam.backgroundColor = src.backgroundColor; }
+        screenCam.fieldOfView = 60f;
+        screenCam.nearClipPlane = 0.05f;
+        screenCam.farClipPlane = 20000f;      // the Sun is ~2000 units out
+        screenCam.cullingMask = ~((1 << PlatformLayer) | (1 << 5) | (1 << PlayerAvatar.AvatarLayer));
+        rt = new RenderTexture(1600, 900, 24) { name = "Tour Screen", antiAliasing = 2 };
+        rt.Create();
+        owned.Add(rt);
+        screenCam.targetTexture = rt;
+        screenCam.aspect = 16f / 9f;
+        var data = screenCam.GetUniversalAdditionalCameraData();
+        if (data != null) data.renderPostProcessing = true;
+        ViewFocus.Override = screenCam;       // the panels and labels turn toward the screen's camera
+        ShowFeed(steps[Mathf.Max(0, index)].sim);
+    }
+
+    void EnterSimulation()
+    {
+        if (leaving) return;
+        leaving = true;
+        statusText.text = Loc.T("menu_loading");
+        LaunchSettings.TutorialMode = false;
+        LaunchSettings.MarkChosen();
+        ViewFocus.Override = null;
+        SceneManager.LoadSceneAsync(LaunchSettings.SimulatorScene, LoadSceneMode.Single);   // starts with its "press A to start" prompt
+    }
+
+    void BackToMenu()
+    {
+        if (leaving) return;
+        leaving = true;
+        LaunchSettings.TutorialMode = false;
+        ViewFocus.Override = null;
+        SceneManager.LoadSceneAsync(LaunchSettings.IntroScene, LoadSceneMode.Single);
+    }
+
+    // ---------------------------------------------------------------------------------
+    //  The screen, the caption card and the camera wheel
+    // ---------------------------------------------------------------------------------
+
+    static readonly Vector3 ScreenCentre = new Vector3(0f, 2.25f, 0.5f);   // in the console's space
+    static readonly Vector3 CardCentre = new Vector3(0f, 0.86f, -0.2f);    // in front of the pedestal
+    static readonly Vector2 CardSize = new Vector2(3.0f, 0.8f);
 
     void BuildUi()
     {
-        ui = new GameObject("Tutorial Screen").transform;
+        ui = new GameObject("Tour UI").transform;
         ui.SetParent(transform, false);
-        float w = screenWidth, h = screenWidth * 9f / 16f;
+        if (menu != null) ui.SetPositionAndRotation(menu.transform.position, menu.transform.rotation);
+        else ui.position = new Vector3(0f, 0f, 2.8f);
 
-        // the "screenshot"
-        Shader sh = Shader.Find("EOSAT/TutorialScreen");
-        if (sh == null) Debug.LogError("Tutorial: shader EOSAT/TutorialScreen not found (Assets/EOSAT/Resources).");
-        screenMat = new Material(sh != null ? sh : Shader.Find("Universal Render Pipeline/Unlit"));
-        screenMat.mainTexture = rt;
-        screenMat.SetTexture("_BaseMap", rt);
-        screenMat.SetFloat("_Aspect", 16f / 9f);
-        screenMat.SetColor("_BorderColor", highlightColor);
-        Quad("Screenshot", new Vector3(0f, 0.5f, 0f), new Vector2(w, h), screenMat);
-        if (LeanSkin.Available)   // Lean GUI look: rounded frame and caption card
-            LeanSkin.Card(ui, "Frame", new Vector3(0f, 0.5f, 0.01f), new Vector2(w + 0.08f, h + 0.08f),
-                          new Color(0.03f, 0.06f, 0.11f, 1f), new Color(0.35f, 0.75f, 1f), 0.05f, true, 19, false, false);   // keeps the rounded look
-        else
-            Quad("Frame", new Vector3(0f, 0.5f, 0.01f), new Vector2(w + 0.06f, h + 0.06f), Unlit(new Color(0.35f, 0.75f, 1f)));
-
-        // text shown on the screen for the controls pages
-        pageText = Text("Page", new Vector3(0f, 0.5f, -0.01f), new Vector2(w * 0.9f, h * 0.88f), 6f, TextAlignmentOptions.TopLeft);
-        pageText.color = Color.white;
-        pageText.textWrappingMode = TextWrappingModes.NoWrap;   // the controls pages: one line per row
-        pageText.lineSpacing = 14f;
-
-        // caption under the screen
-        float ch = 1.0f, cy = 0.5f - h / 2f - 0.08f - ch / 2f;
+        // ---- screen (hidden until the simulation is on it) ----
+        screenRoot = new GameObject("Screen").transform;
+        screenRoot.SetParent(ui, false);
         if (LeanSkin.Available)
-            LeanSkin.Card(ui, "Caption Card", new Vector3(0f, cy, 0f), new Vector2(w, ch), new Color(0.03f, 0.06f, 0.11f, 0.97f), highlightColor, 0.05f, true, 19, false, false);   // keeps the rounded look
-        else
-        {
-            Quad("Caption Card", new Vector3(0f, cy, 0f), new Vector2(w, ch), Unlit(new Color(0.03f, 0.06f, 0.11f)));
-            Quad("Caption Strip", new Vector3(0f, cy + ch / 2f - 0.01f, -0.003f), new Vector2(w, 0.02f), Unlit(highlightColor));
-        }
-        titleText = Text("Title", new Vector3(0f, cy + ch / 2f - 0.12f, -0.01f), new Vector2(w - 0.2f, 0.16f), 3f, TextAlignmentOptions.Left);
+            LeanSkin.Card(screenRoot, "Screen Frame", ScreenCentre + new Vector3(0f, 0f, 0.03f), screenSize + new Vector2(0.08f, 0.08f),
+                          cardColor, frameColor, 0.05f, true, 17);
+        Shader sh = Shader.Find("Universal Render Pipeline/Unlit");
+        if (sh == null) sh = Shader.Find("Unlit/Texture");
+        screenMat = new Material(sh);
+        owned.Add(screenMat);
+        GameObject q = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        q.name = "Screen Picture";
+        Destroy(q.GetComponent<Collider>());
+        q.transform.SetParent(screenRoot, false);
+        q.transform.localPosition = ScreenCentre;
+        q.transform.localScale = new Vector3(screenSize.x, screenSize.y, 1f);
+        var qr = q.GetComponent<MeshRenderer>();
+        qr.sharedMaterial = screenMat;
+        qr.shadowCastingMode = ShadowCastingMode.Off;
+        qr.receiveShadows = false;
+        screenText = Text(screenRoot, "Screen Text", ScreenCentre + new Vector3(0f, 0f, -0.01f), screenSize * 0.8f, 6f, TextAlignmentOptions.Center);
+        screenText.color = new Color(0.45f, 0.85f, 1f);
+        screenText.fontStyle = FontStyles.Bold;
+        ShowFeed(false);
+
+        // ---- caption card ----
+        if (LeanSkin.Available)
+            LeanSkin.Card(ui, "Caption Card", CardCentre + new Vector3(0f, 0f, 0.02f), CardSize, cardColor, highlightColor, 0.05f, true, 18);
+        float left = -CardSize.x / 2f + 0.12f, textW = 2.15f, cx = left + textW / 2f, z = CardCentre.z - 0.01f;
+        progressText = Text(ui, "Progress", new Vector3(cx, CardCentre.y + 0.31f, z), new Vector2(textW, 0.08f), 0.8f, TextAlignmentOptions.Left);
+        progressText.color = new Color(0.6f, 0.75f, 0.9f);
+        titleText = Text(ui, "Title", new Vector3(cx, CardCentre.y + 0.2f, z), new Vector2(textW, 0.14f), 2.2f, TextAlignmentOptions.Left);
         titleText.color = highlightColor;
         titleText.fontStyle = FontStyles.Bold;
-        bodyText = Text("Body", new Vector3(0f, cy - 0.04f, -0.01f), new Vector2(w - 0.2f, ch - 0.38f), 2.2f, TextAlignmentOptions.TopLeft);
+        bodyText = Text(ui, "Body", new Vector3(cx, CardCentre.y - 0.06f, z), new Vector2(textW, 0.36f), 1.3f, TextAlignmentOptions.TopLeft);
         bodyText.color = Color.white;
-        footerText = Text("Footer", new Vector3(0f, cy - ch / 2f + 0.07f, -0.01f), new Vector2(w - 0.2f, 0.1f), 1.4f, TextAlignmentOptions.Left);
-        footerText.color = new Color(0.6f, 0.75f, 0.9f);
+        bodyText.textWrappingMode = TextWrappingModes.Normal;
+        statusText = Text(ui, "Status", new Vector3(cx, CardCentre.y - 0.32f, z), new Vector2(textW, 0.09f), 1.1f, TextAlignmentOptions.Left);
+        statusText.fontStyle = FontStyles.Bold;
 
-        SetLayer(ui, UiLayer);
-        PlaceUi();
+        float bx = CardSize.x / 2f - 0.45f;
+        bNext = Button(ui, "next", new Vector3(bx, CardCentre.y - 0.05f, CardCentre.z), new Vector2(0.62f, 0.24f),
+                       new Color(0.10f, 0.42f, 0.20f), new Color(0.20f, 0.80f, 0.40f));
+        bEnter = Button(ui, "enter", new Vector3(bx - 0.1f, CardCentre.y + 0.12f, CardCentre.z), new Vector2(0.8f, 0.22f),
+                        new Color(0.10f, 0.42f, 0.20f), new Color(0.20f, 0.80f, 0.40f));
+        bMenu = Button(ui, "mainmenu", new Vector3(bx - 0.1f, CardCentre.y - 0.16f, CardCentre.z), new Vector2(0.8f, 0.2f),
+                       new Color(0.16f, 0.32f, 0.55f), new Color(0.30f, 0.62f, 1f));
+
+        // ---- camera wheel (in front of the screen; hold B / E) ----
+        wheel = new GameObject("Camera Wheel").transform;
+        wheel.SetParent(ui, false);
+        wheel.localPosition = ScreenCentre + new Vector3(0f, 0f, -0.25f);
+        if (LeanSkin.Available)
+            LeanSkin.Card(wheel, "Wheel Card", new Vector3(0f, 0f, 0.02f), new Vector2(2.5f, 1.45f), new Color(0.03f, 0.06f, 0.11f, 0.9f), frameColor, 0.05f, true, 18);
+        wheelTitle = Text(wheel, "Wheel Title", new Vector3(0f, 0f, -0.01f), new Vector2(0.9f, 0.3f), 1.6f, TextAlignmentOptions.Center);
+        wheelTitle.color = highlightColor;
+        wheelTitle.fontStyle = FontStyles.Bold;
+        for (int i = 0; i < wheelButtons.Length; i++)
+        {
+            float a = (90f - i * 72f) * Mathf.Deg2Rad;
+            var p = new Vector3(Mathf.Cos(a) * 0.82f, Mathf.Sin(a) * 0.5f, 0f);
+            wheelButtons[i] = Button(wheel, "view" + i, p, new Vector2(0.78f, 0.2f),
+                                     new Color(0.16f, 0.32f, 0.55f), new Color(0.30f, 0.62f, 1f));
+        }
+        wheel.gameObject.SetActive(false);
+        SetPlatformLayer(ui);
     }
 
-    void PlaceUi()
+    // The screen only appears for the steps that use the simulation (before that there's nothing on it).
+    void ShowFeed(bool on)
     {
-        Transform head = rig != null && rig.viewCamera != null ? rig.viewCamera.transform
-                       : Camera.main != null ? Camera.main.transform : null;
-        if (head == null || ui == null) return;
-        Vector3 f = head.forward; f.y = 0f;
-        if (f.sqrMagnitude < 1e-4f) f = Vector3.forward;
-        f.Normalize();
-        ui.SetPositionAndRotation(head.position + f * screenDistance, Quaternion.LookRotation(f, Vector3.up));
+        if (screenMat == null) return;
+        if (screenRoot != null && screenRoot.gameObject.activeSelf != on) screenRoot.gameObject.SetActive(on);
+        bool feed = on && simReady && rt != null;
+        Texture t = feed ? rt : null;
+        Color c = feed ? Color.white : new Color(0.02f, 0.04f, 0.07f);
+        screenMat.mainTexture = t;
+        screenMat.SetTexture("_BaseMap", t);
+        screenMat.SetColor("_BaseColor", c);
+        screenMat.color = c;
+        screenText.gameObject.SetActive(!feed);
+        screenText.text = L("Loading the simulation…", "Chargement de la simulation…");
     }
 
-    GameObject Quad(string name, Vector3 pos, Vector2 size, Material mat)
-    {
-        GameObject q = GameObject.CreatePrimitive(PrimitiveType.Quad);
-        q.name = name;
-        Destroy(q.GetComponent<Collider>());
-        q.transform.SetParent(ui, false);
-        q.transform.localPosition = pos;
-        q.transform.localScale = new Vector3(size.x, size.y, 1f);
-        var r = q.GetComponent<MeshRenderer>();
-        r.sharedMaterial = mat;
-        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        r.receiveShadows = false;
-        return q;
-    }
-
-    static Material Unlit(Color c)
-    {
-        var m = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
-        m.SetColor("_BaseColor", c);
-        return m;
-    }
-
-    TextMeshPro Text(string name, Vector3 pos, Vector2 size, float maxFont, TextAlignmentOptions align)
+    TextMeshPro Text(Transform parent, string name, Vector3 pos, Vector2 size, float maxFont, TextAlignmentOptions align)
     {
         var go = new GameObject(name);
-        go.transform.SetParent(ui, false);
+        go.transform.SetParent(parent, false);
         go.transform.localPosition = pos;
         var t = go.AddComponent<TextMeshPro>();
         t.rectTransform.sizeDelta = size;
@@ -299,14 +422,95 @@ public partial class TutorialController : MonoBehaviour   // the step texts are 
         t.fontSizeMax = maxFont;
         t.alignment = align;
         t.richText = true;
+        t.textWrappingMode = TextWrappingModes.NoWrap;
         t.sortingOrder = 20;
         return t;
     }
 
-    static void SetLayer(Transform t, int layer)
+    MenuButton Button(Transform parent, string id, Vector3 pos, Vector2 size, Color baseC, Color hoverC)
     {
-        t.gameObject.layer = layer;
-        foreach (Transform c in t) SetLayer(c, layer);
+        var go = new GameObject("Button " + id);
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = pos;                    // before MenuButton.Awake reads its rest position
+        var col = go.AddComponent<BoxCollider>();
+        col.size = new Vector3(size.x, size.y, 0.04f);
+
+        GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        body.name = "Body";
+        Destroy(body.GetComponent<Collider>());
+        body.transform.SetParent(go.transform, false);
+        body.transform.localScale = new Vector3(size.x, size.y, 0.04f);
+        var r = body.GetComponent<MeshRenderer>();
+        var m = new Material(Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color"));
+        m.SetColor("_BaseColor", Color.white);
+        owned.Add(m);
+        r.sharedMaterial = m;
+        r.shadowCastingMode = ShadowCastingMode.Off;
+        r.receiveShadows = false;
+
+        TextMeshPro label = Text(go.transform, "Label", new Vector3(0f, 0f, -0.025f), new Vector2(size.x - 0.08f, size.y - 0.06f), 1.4f,
+                                 TextAlignmentOptions.Center);
+        label.color = Color.white;
+        label.fontStyle = FontStyles.Bold;
+
+        var b = go.AddComponent<MenuButton>();
+        b.id = id;
+        b.handler = this;
+        b.label = label;
+        b.body = r;
+        b.pressDepth = 0.015f;
+        b.baseColor = baseC;
+        b.hoverColor = hoverC;
+        return b;
+    }
+
+    void OpenWheel()
+    {
+        wheelOpen = true;
+        RefreshWheel();
+        wheel.gameObject.SetActive(true);
+        SetPlatformLayer(wheel);
+    }
+
+    void CloseWheel()
+    {
+        wheelOpen = false;
+        wheel.gameObject.SetActive(false);
+        foreach (MenuButton b in wheelButtons) if (b != null) b.SetHover(false);
+    }
+
+    void RefreshWheel()
+    {
+        wheelTitle.text = Loc.T("cam_wheel_title");
+        for (int i = 0; i < wheelButtons.Length; i++)
+        {
+            VRViewRig.View v = VRViewRig.AllViews[i];
+            bool current = rig != null && rig.CurrentView == v;
+            wheelButtons[i].label.text = (current ? "<color=#73FF8C>" : "") + VRViewRig.ViewName(v) + (current ? "</color>" : "");
+        }
+    }
+
+    void SelectView(int i)
+    {
+        if (rig != null && i >= 0 && i < VRViewRig.AllViews.Length) rig.SetView(VRViewRig.AllViews[i]);
+        CloseWheel();
+    }
+
+    public void OnButton(string id)
+    {
+        if (leaving || !ready) return;
+        if (id.StartsWith("view"))
+        {
+            int i;
+            if (int.TryParse(id.Substring(4), out i)) SelectView(i);
+            return;
+        }
+        switch (id)
+        {
+            case "next": if (steps[index].goal == Goal.Next) Advance(); break;
+            case "enter": EnterSimulation(); break;
+            case "mainmenu": BackToMenu(); break;
+        }
     }
 
     // ---------------------------------------------------------------------------------
@@ -317,231 +521,169 @@ public partial class TutorialController : MonoBehaviour   // the step texts are 
     {
         index = Mathf.Clamp(i, 0, steps.Count - 1);
         Step s = steps[index];
+        done = false;
+        CloseWheel();
+        RefreshText();
+        ShowFeed(s.sim);
+        if (s.sim && !simReady) return;        // starts again once the simulation has loaded
+
+        // What you can use in this step (so A on NEXT doesn't also pause the simulation, and so on).
+        bool simStage = s.sim;
+        if (walk != null) walk.enabled = !simStage;                         // the sticks fly the camera instead of walking
+        if (rig != null) rig.InputBlocked = !(s.goal == Goal.Orbit || s.goal == Goal.Zoom || s.goal == Goal.Finish);
+        if (playback != null) playback.enabled = s.goal == Goal.Play || s.goal == Goal.PauseThenPlay || s.goal == Goal.Finish;
+
+        saw = false;
+        switch (s.goal)
+        {
+            case Goal.LookAround: yawRef = HeadYaw(); yawMin = yawMax = 0f; break;
+            case Goal.Play: if (link != null && link.IsFilePlayback) link.SetPaused(true); break;
+            case Goal.Orbit:
+                if (rig != null)
+                {
+                    if (rig.CurrentView != VRViewRig.View.Orbit) rig.SetView(VRViewRig.View.Orbit);
+                    Vector3 p; rig.GetViewPose(VRViewRig.View.Orbit, out p, out orbitRef);
+                }
+                break;
+            case Goal.Zoom:
+                if (rig != null) { if (rig.CurrentView != VRViewRig.View.Orbit) rig.SetView(VRViewRig.View.Orbit); zoomRef = rig.orbitDistance; }
+                break;
+            case Goal.PanelsOffOn: if (panels != null) panels.show = true; break;
+            case Goal.CameraOnboard: if (rig != null && rig.CurrentView == VRViewRig.View.Onboard) rig.SetView(VRViewRig.View.Orbit); break;
+        }
+        // After trying a camera, the tour brings you back to the free camera itself (no second switch needed).
+        bool cameraStep = s.goal == Goal.CameraOnboard || s.goal == Goal.CameraFree || s.goal == Goal.Finish;
+        if (!cameraStep && rig != null && rig.CurrentView != VRViewRig.View.Orbit) rig.SetView(VRViewRig.View.Orbit);
+    }
+
+    void Advance()
+    {
+        if (index < steps.Count - 1) Show(index + 1);
+    }
+
+    void RefreshText()
+    {
+        if (steps == null || index < 0 || titleText == null) return;
+        Step s = steps[index];
         bool fr = Loc.IsFrench;
+        progressText.text = (fr ? "TUTORIEL  ·  Étape " : "TUTORIAL  ·  Step ") + (index + 1) + " / " + steps.Count +
+                            (fr ? "      Quitter : bouton menu ou Échap" : "      Leave: menu button or Esc");
         titleText.text = fr ? s.titleFr : s.titleEn;
         bodyText.text = fr ? s.bodyFr : s.bodyEn;
-        footerText.text = (fr ? "Étape " : "Step ") + (index + 1) + " / " + steps.Count + "      " +
-            (fr ? "Suivant : A, gâchette droite, flèche droite      Retour : X, gâchette gauche, flèche gauche      Quitter : bouton menu, Échap"
-                : "Next: A, right trigger, Right arrow      Back: X, left trigger, Left arrow      Leave: menu button, Esc");
-        bool page = s.target == Target.Page;
-        pageText.gameObject.SetActive(page);
-        if (page) pageText.text = s.page == 0 ? PageVr(fr) : PageKeyboard(fr);
-        screenMat.SetFloat("_ShowImage", page ? 0f : 1f);
-        shotPlaced = false;                       // LateUpdate places the camera once for this step
+        bool next = s.goal == Goal.Next, finish = s.goal == Goal.Finish;
+        bNext.gameObject.SetActive(next);
+        bEnter.gameObject.SetActive(finish);
+        bMenu.gameObject.SetActive(finish);
+        bNext.label.text = L("NEXT", "SUIVANT");
+        bEnter.label.text = L("ENTER SIMULATION", "ENTRER DANS LA SIMULATION");
+        bMenu.label.text = Loc.T("pause_mainmenu");
+        if (done) { statusText.text = L("DONE!", "BRAVO !"); statusText.color = doneColor; }
+        else if (s.sim && !simReady) { statusText.text = L("Loading the simulation…", "Chargement de la simulation…"); statusText.color = highlightColor; }
+        else if (next || finish) statusText.text = "";
+        else { statusText.text = L("Your turn: do it to continue.", "À vous : faites-le pour continuer."); statusText.color = highlightColor; }
+        if (wheelOpen) RefreshWheel();
+        if (screenText != null && screenText.gameObject.activeSelf) ShowFeed(s.sim);
     }
+
+    float HeadYaw() { return headCam != null ? headCam.transform.eulerAngles.y : 0f; }
 
     void Update()
     {
-        if (!ready) return;
-        if (leave.WasPressedThisFrame()) { Leave(); return; }
-        if (recenter.WasPressedThisFrame()) PlaceUi();
-        if (next.WasPressedThisFrame())
+        if (!ready || leaving) return;
+        if (leave.WasPressedThisFrame()) { BackToMenu(); return; }
+        if (Time.unscaledTime >= nextRelayer)
         {
-            if (index >= steps.Count - 1) { Leave(); return; }
-            Show(index + 1);
+            nextRelayer = Time.unscaledTime + 1f;
+            Relayer();
+            DisableSimExtras();
         }
-        if (back.WasPressedThisFrame() && index > 0) Show(index - 1);
+
+        Step s = steps[index];
+        UpdateWheel(s);
+        if (s.sim && !simReady) return;
+        if (done)
+        {
+            if (Time.unscaledTime >= doneAt) Advance();
+            return;
+        }
+        if (GoalMet(s))
+        {
+            done = true;
+            doneAt = Time.unscaledTime + 1.2f;
+            RefreshText();
+        }
+    }
+
+    // Hold B (or E), point at a camera, let go; or point and pull the trigger.
+    void UpdateWheel(Step s)
+    {
+        bool allowed = simReady && (s.goal == Goal.CameraOnboard || s.goal == Goal.CameraFree || s.goal == Goal.Finish);
+        if (!allowed) { if (wheelOpen) CloseWheel(); return; }
+        if (!wheelOpen && wheelKey.WasPressedThisFrame()) OpenWheel();
+        else if (wheelOpen && wheelKey.WasReleasedThisFrame())
+        {
+            int pick = -1;
+            for (int i = 0; i < wheelButtons.Length; i++) if (wheelButtons[i].Hovered) pick = i;
+            if (pick >= 0) SelectView(pick); else CloseWheel();
+        }
+    }
+
+    bool GoalMet(Step s)
+    {
+        switch (s.goal)
+        {
+            case Goal.LookAround:
+            {
+                float d = Mathf.DeltaAngle(yawRef, HeadYaw());
+                yawMin = Mathf.Min(yawMin, d); yawMax = Mathf.Max(yawMax, d);
+                return yawMax >= 20f && yawMin <= -20f;           // a glance each way is enough
+            }
+            case Goal.Play:
+                return link == null || !link.IsFilePlayback || !link.IsPaused;
+            case Goal.PauseThenPlay:
+                if (link == null || !link.IsFilePlayback) return true;
+                if (link.IsPaused) saw = true;
+                return saw && !link.IsPaused;
+            case Goal.Orbit:
+            {
+                if (rig == null) return true;
+                Vector3 p; Quaternion r;
+                rig.GetViewPose(VRViewRig.View.Orbit, out p, out r);
+                return Quaternion.Angle(orbitRef, r) >= 40f;
+            }
+            case Goal.Zoom:
+                return rig == null || Mathf.Abs(rig.orbitDistance - zoomRef) >= 2.5f;
+            case Goal.PanelsOffOn:
+                if (panels == null) return true;
+                if (!panels.show) saw = true;
+                return saw && panels.show;
+            case Goal.CameraOnboard:
+                return rig == null || rig.CurrentView == VRViewRig.View.Onboard;
+            case Goal.CameraFree:
+                return rig == null || rig.CurrentView == VRViewRig.View.Orbit;
+        }
+        return false;                                               // NEXT / the last step: a button moves on
     }
 
     void LateUpdate()
     {
-        if (!ready || index < 0) return;
-        Step s = steps[index];
-
-        bool panelShot = s.shot >= Shot.Panels;
-        if (panels != null) panels.show = panelShot;
-        if (indicators != null) { indicators.show = true; indicators.showLabels = true; }
-        if (link != null && link.IsFilePlayback && !link.IsPaused) link.SetPaused(true);
-
-        // One fixed camera position per step, so the picture stays still while you read.
-        if (!shotPlaced) { PlaceShot(s.shot); shotPlaced = true; }
-
-        Rect r = new Rect();
-        bool focus = s.target != Target.None && s.target != Target.Page && Highlight(s, out r);
-        screenMat.SetFloat("_Focus", focus ? 1f : 0f);
-        if (focus)
-        {
-            screenMat.SetVector("_Center", new Vector4(r.center.x, r.center.y, 0f, 0f));
-            screenMat.SetVector("_HalfSize", new Vector4(r.width / 2f, r.height / 2f, 0f, 0f));
-            screenMat.SetFloat("_Shape", s.ellipse ? 1f : 0f);
-        }
-    }
-
-    void Leave()
-    {
-        LaunchSettings.TutorialMode = false;
-        ViewFocus.Override = null;
-        if (Application.CanStreamedLevelBeLoaded(introScene)) SceneManager.LoadScene(introScene);
-        else SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
-    }
-
-    // Where the screenshot camera stands for each kind of shot.
-    void PlaceShot(Shot shot)
-    {
-        if (link == null || link.satellite == null) return;
-        Vector3 sat = link.satellite.position, up = Vector3.up;
-        Vector3 dE = link.earth != null ? (link.earth.position - sat).normalized : Vector3.down;
-        Vector3 dS = link.sun != null ? (link.sun.position - sat).normalized : Vector3.right;
-        Vector3 side = Vector3.Cross(up, dE);
-        side = side.sqrMagnitude < 1e-4f ? Vector3.right : side.normalized;
-        Vector3 sideS = Vector3.Cross(up, dS);
-        sideS = sideS.sqrMagnitude < 1e-4f ? Vector3.right : sideS.normalized;
-
-        // For the satellite: look away from both the Earth and the Sun, so it is lit from behind
-        // the camera and stands out against black space.
-        Vector3 away = -(dE + dS);
-        if (away.sqrMagnitude < 0.05f) away = Vector3.Cross(dE, up).sqrMagnitude > 1e-4f ? Vector3.Cross(dE, up) : Vector3.right;
-        away.Normalize();
-        Vector3 awaySide = Vector3.Cross(up, away);
-        awaySide = awaySide.sqrMagnitude < 1e-4f ? Vector3.right : awaySide.normalized;
-
-        Vector3 pos, look;
-        Vector3 camUp = up;
-        switch (shot)
-        {
-            case Shot.Satellite: pos = sat - away * 3.0f + awaySide * 1.2f + up * 0.6f; look = sat; break;
-            case Shot.Earth: pos = sat - dE * 7f + up * 2f; look = sat + dE * 60f; break;
-            // Sun: from the side, so the satellite, the whole yellow Sun line and the Sun are all in view.
-            case Shot.Sun: pos = sat + sideS * 5.5f - dS * 3f + up * 1.0f; look = sat + dS * 6f; break;
-            // Panels overview: looking out into black space (away from the Earth and the Sun), upright.
-            case Shot.Panels:
-                pos = sat - away * 12.5f + up * 0.9f; look = sat + up * 0.9f;
-                RectTransform top = panels != null ? panels.GetPanelRect(2) : null;   // the timing panel isn't turned
-                if (top != null) camUp = top.up;
-                break;
-            case Shot.PanelPos: FramePanel(0, 3.3f, sat - dE, out pos, out look, ref camUp); break;
-            case Shot.PanelEvents: FramePanel(1, 3.5f, sat - dE, out pos, out look, ref camUp); break;
-            case Shot.PanelTime: FramePanel(2, 2.7f, sat - dE, out pos, out look, ref camUp); break;
-            case Shot.PanelMap: FramePanel(3, 3.6f, sat - dE, out pos, out look, ref camUp); break;
-            default: pos = sat - dE * 9f + up * 2.5f + side * 3f; look = sat + dE * 3f; break;   // Wide
-        }
-        Vector3 dir = look - pos;
-        if (dir.sqrMagnitude < 1e-6f) dir = Vector3.forward;
-        cap.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(dir, camUp));
-    }
-
-    // Straight in front of a panel, with the camera's up matching the panel's up so the text is level.
-    void FramePanel(int i, float distance, Vector3 fallbackPos, out Vector3 pos, out Vector3 look, ref Vector3 camUp)
-    {
-        RectTransform rt2 = panels != null ? panels.GetPanelRect(i) : null;
-        if (rt2 == null) { pos = fallbackPos; look = link.satellite.position; return; }
-        var c = new Vector3[4];
-        rt2.GetWorldCorners(c);
-        Vector3 center = (c[0] + c[1] + c[2] + c[3]) / 4f;
-        Vector3 normal = -rt2.forward;                         // the side the text is readable from
-        pos = center + normal * distance;
-        look = center;
-        camUp = rt2.up;
+        if (!simReady || screenCam == null || rig == null) return;
+        Vector3 pos; Quaternion rot;
+        VRViewRig.View v = rig.CurrentView;
+        rig.GetViewPose(v, out pos, out rot);
+        screenCam.transform.SetPositionAndRotation(pos, rot);
+        screenCam.nearClipPlane = v == VRViewRig.View.Onboard ? 0.9f : 0.05f;   // skip the inside of the hull
     }
 
     // ---------------------------------------------------------------------------------
-    //  Working out the highlight rectangle on the screenshot
-    // ---------------------------------------------------------------------------------
-
-    bool Highlight(Step s, out Rect r)
-    {
-        r = new Rect();
-        switch (s.target)
-        {
-            case Target.Object:
-            {
-                Bounds b;
-                if (!ObjectBounds(s.obj, out b)) return false;
-                return Project(Corners(b), 0.015f, out r);
-            }
-            case Target.Panel:
-            {
-                RectTransform pr = panels != null ? panels.GetPanelRect(s.panel) : null;
-                if (pr == null) return false;
-                var c = new Vector3[4];
-                pr.GetWorldCorners(c);
-                return Project(c, 0.008f, out r);
-            }
-            case Target.Lines:
-            {
-                TMP_Text t = panels != null ? panels.GetPanelText(s.panel) : null;
-                if (t == null) return false;
-                t.ForceMeshUpdate();
-                TMP_TextInfo ti = t.textInfo;
-                if (ti == null || ti.lineCount == 0) return false;
-                int a = Mathf.Clamp(s.first, 0, ti.lineCount - 1), z = Mathf.Clamp(s.last, a, ti.lineCount - 1);
-                float top = ti.lineInfo[a].ascender, bottom = ti.lineInfo[z].descender;
-                Rect tr = t.rectTransform.rect;
-                Vector3[] c =
-                {
-                    t.transform.TransformPoint(new Vector3(tr.xMin - 6f, bottom - 3f, 0f)),
-                    t.transform.TransformPoint(new Vector3(tr.xMax + 6f, bottom - 3f, 0f)),
-                    t.transform.TransformPoint(new Vector3(tr.xMin - 6f, top + 3f, 0f)),
-                    t.transform.TransformPoint(new Vector3(tr.xMax + 6f, top + 3f, 0f)),
-                };
-                return Project(c, 0.004f, out r);
-            }
-        }
-        return false;
-    }
-
-    bool ObjectBounds(string name, out Bounds b)
-    {
-        b = new Bounds();
-        Transform t = null;
-        if (name == "satellite") t = link.satellite;
-        else if (name == "earth") t = link.earth;
-        else if (name == "sun") t = link.sun;
-        else if (name == "sunLabel" && indicators != null) t = indicators.SunLabel;
-        if (t == null) return false;
-        bool any = false;
-        foreach (Renderer rr in t.GetComponentsInChildren<Renderer>())
-        {
-            if (!rr.enabled) continue;
-            if (!any) { b = rr.bounds; any = true; } else b.Encapsulate(rr.bounds);
-        }
-        if (!any) b = new Bounds(t.position, Vector3.one);
-        if (name == "satellite") b.Expand(0.6f);
-        if (name == "sunLabel") b.Expand(0.4f);
-        return true;
-    }
-
-    static Vector3[] Corners(Bounds b)
-    {
-        Vector3 mn = b.min, mx = b.max;
-        return new[]
-        {
-            new Vector3(mn.x, mn.y, mn.z), new Vector3(mx.x, mn.y, mn.z), new Vector3(mn.x, mx.y, mn.z), new Vector3(mx.x, mx.y, mn.z),
-            new Vector3(mn.x, mn.y, mx.z), new Vector3(mx.x, mn.y, mx.z), new Vector3(mn.x, mx.y, mx.z), new Vector3(mx.x, mx.y, mx.z),
-        };
-    }
-
-    bool Project(Vector3[] pts, float pad, out Rect r)
-    {
-        float x0 = 1f, y0 = 1f, x1 = 0f, y1 = 0f;
-        bool any = false;
-        foreach (Vector3 p in pts)
-        {
-            Vector3 v = cap.WorldToViewportPoint(p);
-            if (v.z <= 0f) continue;
-            any = true;
-            x0 = Mathf.Min(x0, v.x); y0 = Mathf.Min(y0, v.y);
-            x1 = Mathf.Max(x1, v.x); y1 = Mathf.Max(y1, v.y);
-        }
-        r = new Rect();
-        if (!any) return false;
-        x0 = Mathf.Clamp01(x0 - pad); y0 = Mathf.Clamp01(y0 - pad * 16f / 9f);
-        x1 = Mathf.Clamp01(x1 + pad); y1 = Mathf.Clamp01(y1 + pad * 16f / 9f);
-        if (x1 - x0 < 0.01f || y1 - y0 < 0.01f) return false;
-        r = Rect.MinMaxRect(x0, y0, x1, y1);
-        return true;
-    }
-
-    // ---------------------------------------------------------------------------------
-    //  Controls pages
+    //  Controls pages (the pause menu's KEYBINDS)
     // ---------------------------------------------------------------------------------
 
     // Two columns, one line per row: the text is never wrapped, so auto-size shrinks it until the
     // longest row fits the box, and nothing (French especially) runs into the other column.
-    // The texts showing these pages use NoWrap and extra line spacing (PauseMenu, the tour page).
     static string Row(string what, string how)
     {
-        return what + "<pos=45%><color=#FFD040>" + how + "</color>\n";
+        return what + "<pos=44%><color=#FFD040>" + how + "</color>\n";
     }
 
     public static string PageVr(bool fr)
@@ -564,7 +706,8 @@ public partial class TutorialController : MonoBehaviour   // the step texts are 
                    Row("Déplacer un panneau", "Viser le panneau + maintenir la gâchette") +
                    Row("Panneaux à leur place", "Maintenir X") +
                    Row("Centre de contrôle", "Viser le bouton du satellite + gâchette / A") +
-                   Row("Commandes vocales", "Dites « ordinateur », puis p. ex. « plus vite » (« aide »)") +
+                   Row("Marcher / tourner (centre de contrôle)", "Joystick gauche / joystick droit") +
+                   Row("Commandes vocales", "« Ordinateur » + une commande (« aide »)") +
                    Row("Menu pause", "Bouton menu (manette gauche)");
         return "<size=130%><b>CONTROLS: VR HEADSET</b></size>\n\n" +
                Row("Look around", "Turn your head") +
@@ -583,7 +726,8 @@ public partial class TutorialController : MonoBehaviour   // the step texts are 
                Row("Move a panel", "Point at it + hold the trigger") +
                Row("Panels back to their places", "Hold X") +
                Row("Mission control room", "Aim at the satellite's button + trigger / A") +
-               Row("Voice commands", "Say \"computer\", then e.g. \"speed up\" (\"help\" lists them)") +
+               Row("Walk / turn (mission control)", "Left thumbstick / right thumbstick") +
+               Row("Voice commands", "\"Computer\" + a command (\"help\")") +
                Row("Pause menu", "Menu button (left controller)");
     }
 
@@ -601,9 +745,11 @@ public partial class TutorialController : MonoBehaviour   // the step texts are 
                    Row("Retour au début", "R") +
                    Row("Lignes Soleil et Terre", "L") +
                    Row("Panneaux d'information", "I  (1, 2, 3, 4 : un seul panneau)") +
+                   Row("Panneau énergie / son graphique", "5 / 6  (DONNÉES D'ÉNERGIE activé)") +
                    Row("Déplacer un panneau", "Clic gauche + glisser") +
                    Row("Panneaux à leur place", "H") +
                    Row("Centre de contrôle", "Clic gauche sur le bouton du satellite") +
+                   Row("Marcher (centre de contrôle)", "W A S D") +
                    Row("Recentrer la vue", "C") +
                    Row("Menu pause", "Échap");
         return "<size=130%><b>CONTROLS: KEYBOARD AND MOUSE</b></size>\n\n" +
@@ -617,55 +763,21 @@ public partial class TutorialController : MonoBehaviour   // the step texts are 
                Row("Back to the start", "R") +
                Row("Sun and Earth lines", "L") +
                Row("Information panels", "I  (1, 2, 3, 4: one panel)") +
+               Row("Power panel / its graph", "5 / 6  (POWER DATA on)") +
                Row("Move a panel", "Left-click + drag") +
                Row("Panels back to their places", "H") +
                Row("Mission control room", "Left-click the button on the satellite") +
+               Row("Walk (mission control)", "W A S D") +
                Row("Re-centre the view", "C") +
                Row("Pause menu", "Esc");
     }
 
     // ---------------------------------------------------------------------------------
-    //  The tour script. Panel line numbers count the panel's title as line 0.
+    //  Step builders (used in TutorialSteps.cs)
     // ---------------------------------------------------------------------------------
 
-    static Step S(Shot shot, Target target, string tEn, string bEn, string tFr, string bFr)
+    static Step S(Goal goal, bool sim, string tEn, string bEn, string tFr, string bFr)
     {
-        return new Step { shot = shot, target = target, titleEn = tEn, bodyEn = bEn, titleFr = tFr, bodyFr = bFr };
-    }
-
-    static Step Obj(Shot shot, string obj, bool ellipse, string tEn, string bEn, string tFr, string bFr)
-    {
-        Step s = S(shot, Target.Object, tEn, bEn, tFr, bFr);
-        s.obj = obj; s.ellipse = ellipse;
-        return s;
-    }
-
-    static Step Lines(int panel, int first, int last, string tEn, string bEn, string tFr, string bFr)
-    {
-        Shot shot = panel == 0 ? Shot.PanelPos : panel == 1 ? Shot.PanelEvents : Shot.PanelTime;
-        Step s = S(shot, Target.Lines, tEn, bEn, tFr, bFr);
-        s.panel = panel; s.first = first; s.last = last;
-        return s;
-    }
-
-    static Step WholePanel(int panel, string tEn, string bEn, string tFr, string bFr)
-    {
-        Step s = S(Shot.Panels, Target.Panel, tEn, bEn, tFr, bFr);
-        s.panel = panel;
-        return s;
-    }
-
-    static Step Map(string tEn, string bEn, string tFr, string bFr)
-    {
-        Step s = S(Shot.PanelMap, Target.Panel, tEn, bEn, tFr, bFr);
-        s.panel = 3;
-        return s;
-    }
-
-    static Step Page(int page, string tEn, string bEn, string tFr, string bFr)
-    {
-        Step s = S(Shot.Wide, Target.Page, tEn, bEn, tFr, bFr);
-        s.page = page;
-        return s;
+        return new Step { goal = goal, sim = sim, titleEn = tEn, bodyEn = bEn, titleFr = tFr, bodyFr = bFr };
     }
 }
