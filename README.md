@@ -29,6 +29,14 @@ By: Gavin Okumura, Justin Sung, Anna Seibel, Olivia Kalombo
 | `Packages/` | Package manifest (URP, XR Interaction Toolkit 3.6, OpenXR, Input System) |
 | `ProjectSettings/` | Unity project settings |
 
+## Passthrough in the pause menu
+
+While the pause menu is open, the simulation is hidden and you see your real room around the menu (headset passthrough), or your webcam on desktop.
+
+- It uses the Unity OpenXR Meta package (`com.unity.xr.meta-openxr`). On first import, the project turns on **Meta Quest: Session** and **Meta Quest: Camera (Passthrough)** in Project Settings > XR Plug-in Management > OpenXR. To run that again, use **Tools > EOSAT-1 > Set Up Passthrough (Meta OpenXR)**.
+- Over Quest Link, open the Meta Horizon Link app on the PC. Go to **Settings > Developer**, turn on **Developer runtime features**, then turn on **Pass-through over Meta Horizon Link**.
+- Passthrough only shows in the headset, not in Unity's Game view.
+
 ## Notes
 
 - `Library/`, `Temp/`, `Logs/`, `UserSettings/`, and the generated `.csproj`/`.sln` files are ignored. Unity regenerates them.

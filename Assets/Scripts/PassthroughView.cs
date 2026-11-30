@@ -11,10 +11,16 @@ using UnityEngine.XR;
 //  floating in it.
 //
 //    Headset   The view camera stops drawing the scene and clears to transparent, and the
-//              OpenXR runtime is asked for its ALPHA_BLEND mode: the headset's own cameras
-//              (passthrough) fill everything the menu doesn't cover.
-//              Quest over Link: turn on "Passthrough over Meta Quest Link" in the Meta Horizon
-//              Link app (Settings > Beta). If the runtime can't blend, you see the menu on black.
+//              headset's own cameras (passthrough) fill everything the menu doesn't cover.
+//              With the Unity OpenXR Meta package (com.unity.xr.meta-openxr) and its
+//              "Meta Quest: Camera (Passthrough)" feature on (Tools > EOSAT-1 > Set Up Passthrough),
+//              an AR Session and an AR Camera Manager are added at runtime and the manager is
+//              switched on while the menu is open: that is Meta's passthrough switch.
+//              Without it, the OpenXR runtime is asked for its ALPHA_BLEND mode instead.
+//              Quest over Link: in the Meta Horizon Link app, Settings > Developer, enable
+//              "Developer runtime features" and "Pass-through over Meta Horizon Link".
+//              If passthrough isn't available you see the menu on black.
+//              Passthrough isn't drawn in the Game view, only in the headset.
 //    Desktop   The computer's webcam is shown behind the menu instead. With no webcam the
 //              scene stays as it was.
 //
@@ -35,7 +41,9 @@ public class PassthroughView
     CameraClearFlags savedClear;
     Color savedBackground;
     int savedMask;
-    bool savedPost, hadData;
+    bool savedPost, hadData, savedHdr;
+    Behaviour cameraManager;                    // AR Foundation's ARCameraManager on the view camera (Meta passthrough)
+    bool usingMeta;                             // this time passthrough came from cameraManager, not the blend mode
     readonly List<Camera> savedStack = new List<Camera>();
     readonly List<Camera> disabledOverlays = new List<Camera>();
 
@@ -60,6 +68,10 @@ public class PassthroughView
         cam.clearFlags = CameraClearFlags.SolidColor;
         cam.backgroundColor = new Color(0f, 0f, 0f, 0f);          // alpha 0: let the real world through
         cam.cullingMask = 1 << Layer;
+        // the HDR buffer (R11G11B10) has no alpha channel, so the "see-through" would be lost
+        savedHdr = cam.allowHDR;
+        cam.allowHDR = false;
+        TumbleBlurFeature.Suspended = true;       // its blur pass would also write over the alpha
 
         // Post-processing can write alpha = 1 over the whole frame, and overlay cameras would draw the
         // scene back on top: switch both off while the menu is open.
@@ -78,7 +90,11 @@ public class PassthroughView
             }
         }
 
-        if (xr) Passthrough = SetBlendMode(true);
+        if (xr)
+        {
+            usingMeta = StartMetaPassthrough();
+            Passthrough = usingMeta || SetBlendMode(true);
+        }
         else ShowWebcam();
     }
 
@@ -94,14 +110,18 @@ public class PassthroughView
     {
         if (!Active) return;
         Active = false;
-        if (Passthrough) SetBlendMode(false);
+        if (usingMeta) { if (cameraManager != null) cameraManager.enabled = false; }    // Meta passthrough off
+        else if (Passthrough) SetBlendMode(false);
+        usingMeta = false;
         Passthrough = false;
+        TumbleBlurFeature.Suspended = false;
         StopWebcam();
 
         if (cam == null) return;
         cam.clearFlags = savedClear;
         cam.backgroundColor = savedBackground;
         cam.cullingMask = savedMask;
+        cam.allowHDR = savedHdr;
         if (hadData)
         {
             UniversalAdditionalCameraData data = cam.GetUniversalAdditionalCameraData();
@@ -120,7 +140,60 @@ public class PassthroughView
     }
 
     // ---------------------------------------------------------------------------------
-    //  Headset passthrough: OpenXR environment blend mode
+    //  Headset passthrough: Unity OpenXR Meta (AR Foundation's ARCameraManager)
+    // ---------------------------------------------------------------------------------
+
+    // Looked up by name so the project still compiles (and falls back to the blend mode) without the package.
+    static readonly Type ArCameraManagerType = Type.GetType("UnityEngine.XR.ARFoundation.ARCameraManager, Unity.XR.ARFoundation");
+    static readonly Type ArSessionType = Type.GetType("UnityEngine.XR.ARFoundation.ARSession, Unity.XR.ARFoundation");
+    static readonly Type MetaCameraFeatureType = Type.GetType("UnityEngine.XR.OpenXR.Features.Meta.ARCameraFeature, Unity.XR.MetaOpenXR");
+
+    static bool MetaPassthroughAvailable()
+    {
+        if (ArCameraManagerType == null || ArSessionType == null || MetaCameraFeatureType == null) return false;
+        UnityEngine.XR.OpenXR.OpenXRSettings settings = UnityEngine.XR.OpenXR.OpenXRSettings.Instance;
+        if (settings == null) return false;
+        UnityEngine.XR.OpenXR.Features.OpenXRFeature f = settings.GetFeature(MetaCameraFeatureType);
+        // the feature switches itself off at startup if the runtime has no passthrough (e.g. Link without it enabled)
+        return f != null && f.enabled;
+    }
+
+    // Meta's passthrough is on while an enabled ARCameraManager is on the camera (and an ARSession runs).
+    bool StartMetaPassthrough()
+    {
+        if (!MetaPassthroughAvailable()) return false;
+        try
+        {
+            if (UnityEngine.Object.FindAnyObjectByType(ArSessionType) == null)
+            {
+                var go = new GameObject("AR Session (pause menu passthrough)");
+                Component session = go.AddComponent(ArSessionType);
+                // don't let AR Foundation change the app's frame rate
+                PropertyInfo match = ArSessionType.GetProperty("matchFrameRateRequested");
+                if (match != null && match.CanWrite) match.SetValue(session, false, null);
+            }
+            if (cameraManager == null || cameraManager.gameObject != cam.gameObject)
+            {
+                cameraManager = cam.GetComponent(ArCameraManagerType) as Behaviour;
+                if (cameraManager == null)
+                {
+                    cameraManager = cam.gameObject.AddComponent(ArCameraManagerType) as Behaviour;
+                    if (cameraManager == null) return false;
+                }
+            }
+            cameraManager.enabled = true;
+            return true;
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning("PassthroughView: couldn't start Meta passthrough, trying the OpenXR blend mode: " + e.Message);
+            cameraManager = null;
+            return false;
+        }
+    }
+
+    // ---------------------------------------------------------------------------------
+    //  Headset passthrough fallback: OpenXR environment blend mode
     // ---------------------------------------------------------------------------------
 
     // OpenXRFeature.SetEnvironmentBlendMode is protected static; it is reached by reflection so this
