@@ -68,6 +68,25 @@ public static class WindowsDefaultMic
         return null;
     }
 
+    /// <summary>The name of Windows' current default recording device, or null if there is none (or this isn't Windows).</summary>
+    public static string DefaultMicName()
+    {
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        try
+        {
+            var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumerator();
+            IMMDevice d;
+            if (enumerator.GetDefaultAudioEndpoint(EDataFlow.Capture, ERole.Console, out d) != 0 || d == null) return null;
+            return FriendlyName(d);
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning("WindowsDefaultMic: couldn't read the default microphone. " + e.Message);
+        }
+#endif
+        return null;
+    }
+
     /// <summary>Put back the default microphone we replaced (if we replaced one).</summary>
     public static void Restore()
     {

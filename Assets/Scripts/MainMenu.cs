@@ -16,6 +16,7 @@ using UnityEngine.SceneManagement;
 //    TUTORIAL    starts the guided tour (TutorialController) here on the platform
 //    SETTINGS    (the old LANGUAGE button) opens MainMenuSettings: LANGUAGE (English <-> Français,
 //                everything, including the simulator scene), panel info, power data, colours, voice
+//    QUIT        (right of SETTINGS, red) closes the app (in the Editor: stops Play mode)
 //
 //  Point with either controller and pull the trigger, or click with the mouse.
 //  Keyboard shortcuts on desktop: Enter = start, T = tutorial, Esc = back.
@@ -46,7 +47,7 @@ public class MainMenu : MonoBehaviour
 
     InputAction enterKey, tutorialKey, backKey;
     bool loading;
-    MenuButton recordingsButton, settingsButton;
+    MenuButton recordingsButton, settingsButton, quitButton;
     RecordingPicker picker;
     MainMenuSettings settings;
 
@@ -65,6 +66,67 @@ public class MainMenu : MonoBehaviour
         backKey.AddBinding("<XRController>{LeftHand}/{MenuButton}");
         AddRecordingsButton();
         AddSettingsButton();
+        AddQuitButton();
+    }
+
+    // SETTINGS and QUIT share the bottom row, half width each: QUIT is a red copy of SETTINGS.
+    void AddQuitButton()
+    {
+        if (settingsButton == null) return;
+        GameObject src = settingsButton.gameObject;
+        BoxCollider col = src.GetComponent<BoxCollider>();
+        float w = col != null ? col.size.x : 2.2f;
+        const float gap = 0.08f;
+        float half = (w - gap) * 0.5f;
+        Vector3 row = src.transform.localPosition;
+
+        bool wasActive = src.activeSelf;
+        src.SetActive(false);                                  // the copy's Awake runs after it's placed
+        GameObject go = Instantiate(src, src.transform.parent, false);
+        src.SetActive(wasActive);
+        go.name = "Button quit";
+        quitButton = go.GetComponent<MenuButton>();
+        quitButton.id = "quit";
+        quitButton.baseColor = new Color(0.72f, 0.16f, 0.16f, 1f);
+        quitButton.hoverColor = new Color(1f, 0.38f, 0.32f, 1f);
+        Narrow(quitButton, half);
+        go.transform.localPosition = row + new Vector3((half + gap) * 0.5f, 0f, 0f);
+        go.SetActive(wasActive);
+
+        Narrow(settingsButton, half);
+        settingsButton.MoveTo(row - new Vector3((half + gap) * 0.5f, 0f, 0f));
+    }
+
+    // Make a button `width` wide (collider, box and label), its text shrinking to fit.
+    static void Narrow(MenuButton b, float width)
+    {
+        BoxCollider col = b.GetComponent<BoxCollider>();
+        if (col != null) col.size = new Vector3(width, col.size.y, col.size.z);
+        if (b.body != null && b.body.transform != b.transform)
+        {
+            Vector3 s = b.body.transform.localScale;
+            b.body.transform.localScale = new Vector3(width, s.y, s.z);
+        }
+        if (b.label != null)
+        {
+            Vector2 sd = b.label.rectTransform.sizeDelta;
+            b.label.rectTransform.sizeDelta = new Vector2(width * 0.85f, sd.y);
+            b.label.enableAutoSizing = true;
+            b.label.fontSizeMax = b.label.fontSize;
+            b.label.fontSizeMin = b.label.fontSize * 0.4f;
+        }
+    }
+
+    void Quit()
+    {
+        if (loading) return;
+        loading = true;
+        WindowsDefaultMic.Restore();                           // put the PC's microphone back, if voice switched it
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
     }
 
     // The LANGUAGE button becomes SETTINGS (language is the first choice on the settings page).
@@ -233,6 +295,7 @@ public class MainMenu : MonoBehaviour
                 if (settings != null) settings.Open();
                 break;
             case "back": ShowTutorial(false); break;
+            case "quit": Quit(); break;
             case "language": Loc.Toggle(); break;   // Refresh runs from Loc.Changed
         }
     }
@@ -290,6 +353,7 @@ public class MainMenu : MonoBehaviour
                                     : Loc.T("menu_source_file"));
         SetLabel(tutorialButton, Loc.T("menu_tutorial"));
         SetLabel(settingsButton, Loc.T("pause_settings"));
+        SetLabel(quitButton, Loc.T("menu_quit"));
         SetLabel(missionControlButton, Loc.T("menu_missioncontrol"));
         SetLabel(backButton, Loc.T("menu_back"));
         Set(sourceInfo, live ? Loc.T("menu_source_live_info") : ChosenRecording());   // one line: it must fit above the pedestal

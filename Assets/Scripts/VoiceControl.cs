@@ -23,13 +23,15 @@ using UnityEngine.Windows.Speech;
 //    on screen   show / hide panels, panels home, show / hide lines, show / hide velocity
 //    menus       open settings (pause menu) / close menu / switch language / help (lists them)
 //
-//  HEADSET ONLY: it listens only while the VR headset is on (not on desktop), through the
-//  headset's built-in microphone.
+//  Headset on: it listens through the headset's built-in microphone.
+//  Desktop (no headset, e.g. testing in the Editor): it listens through Windows' default
+//  microphone (the desk / laptop / webcam mic set as "Default Device" in Windows Sound settings).
 //  Uses Windows' own offline speech recognition (UnityEngine.Windows.Speech), so it works in
 //  the Editor and Windows builds with no extra packages. Windows speech always hears Windows'
-//  DEFAULT recording device, so while listening WindowsDefaultMic makes the Quest's mic
+//  DEFAULT recording device, so while the headset is on WindowsDefaultMic makes the Quest's mic
 //  ("Headset Microphone (Oculus Virtual Audio Device)" over Link / Air Link) the default, and
-//  puts the previous one back when it stops. If that mic isn't connected, a message says so.
+//  puts the previous one back when it stops (or the headset comes off). If that mic isn't
+//  connected, a message says so.
 //  On other platforms it does nothing. Turn it on/off in the pause menu: SETTINGS > VOICE.
 //  Nothing needs setting up: it creates itself in the simulator and the mission control room.
 // =====================================================================================
@@ -67,6 +69,8 @@ public static class VoiceSettings
 public class VoiceControl : MonoBehaviour
 {
     public static VoiceControl Instance { get; private set; }
+    /// <summary>The trailer recorder feeds phrases to Heard() without a headset.</summary>
+    public static bool VideoMode;
 
     [Tooltip("Say this first, then the command. Keep it a clear, common word.")]
     public string wakeWord = "computer";
@@ -184,21 +188,22 @@ public class VoiceControl : MonoBehaviour
         Restart();
     }
 
-    // Headset only: listen while the headset is on, stop as soon as it isn't.
-    bool listeningWanted;
+    // Listen whenever VOICE is on: through the headset's mic while the headset is on, otherwise
+    // through Windows' default mic. Putting the headset on or taking it off switches between them.
+    bool listeningWanted, listeningHeadset;
 
     void Update()
     {
-        bool want = VoiceSettings.Enabled && UnityEngine.XR.XRSettings.isDeviceActive;
-        if (want == listeningWanted) return;
-        listeningWanted = want;
-        StopListening();
-        if (want) StartListening();
+        bool want = VoiceSettings.Enabled && !FeatureVideoDirector.Running;   // not while a video records
+        bool headset = UnityEngine.XR.XRSettings.isDeviceActive;
+        if (want == listeningWanted && (!want || headset == listeningHeadset)) return;
+        Restart();
     }
 
     void Restart()
     {
-        listeningWanted = VoiceSettings.Enabled && UnityEngine.XR.XRSettings.isDeviceActive;
+        listeningWanted = VoiceSettings.Enabled && !FeatureVideoDirector.Running;
+        listeningHeadset = UnityEngine.XR.XRSettings.isDeviceActive;
         StopListening();
         if (listeningWanted) StartListening();
     }
@@ -226,17 +231,43 @@ public class VoiceControl : MonoBehaviour
             Debug.Log("VoiceControl: Windows speech recognition isn't available on this computer; voice commands are off.");
             return;
         }
-        // Windows speech hears the Windows *default* recording device, so make the headset's own mic
-        // the default while listening (WindowsDefaultMic puts the old one back afterwards).
-        string mic = WindowsDefaultMic.UseHeadsetMic(HeadsetMicNames) ?? HeadsetMicrophone();
-        if (mic != null)
-            Debug.Log("VoiceControl: listening through the headset microphone: \"" + mic + "\".");
+        if (listeningHeadset)
+        {
+            // Windows speech hears the Windows *default* recording device, so make the headset's own mic
+            // the default while listening (WindowsDefaultMic puts the old one back afterwards).
+            string mic = WindowsDefaultMic.UseHeadsetMic(HeadsetMicNames) ?? HeadsetMicrophone();
+            if (mic != null)
+                Debug.Log("VoiceControl: listening through the headset microphone: \"" + mic + "\".");
+            else
+            {
+                Debug.LogWarning("VoiceControl: no headset microphone found. Connect the headset with Link / Air Link and make " +
+                                 "its microphone the default input in Windows Sound settings.");
+                Toast(Loc.T("voice_no_mic"), 8f);
+            }
+        }
         else
         {
-            Debug.LogWarning("VoiceControl: no headset microphone found. Connect the headset with Link / Air Link and make " +
-                             "its microphone the default input in Windows Sound settings.");
-            Toast(Loc.T("voice_no_mic"), 8f);
+            // Desktop: whatever Windows has as its default microphone.
+            string mic = WindowsDefaultMic.DefaultMicName();
+            if (mic != null)
+                Debug.Log("VoiceControl: no headset, listening through the Windows default microphone: \"" + mic + "\".");
+            else
+            {
+                Debug.LogWarning("VoiceControl: no headset and no default microphone in Windows. Plug one in and set it as " +
+                                 "the Default Device in Windows Sound settings (Input).");
+                Toast(Loc.T("voice_no_mic"), 8f);
+            }
         }
+
+        // Windows speech is one shared engine that keeps the microphone it opened when it first started
+        // (in the Editor it even survives between Play sessions). Restart it now that the headset mic is
+        // the default, or it goes on listening to the old one (the PC's or a webcam's mic).
+        if (PhraseRecognitionSystem.Status == SpeechSystemStatus.Running)
+        {
+            try { PhraseRecognitionSystem.Shutdown(); } catch { }
+        }
+        PhraseRecognitionSystem.OnError -= OnSpeechError;
+        PhraseRecognitionSystem.OnError += OnSpeechError;
 
         var phrases = new HashSet<string>();
         foreach (string wake in Wakes())
@@ -274,6 +305,9 @@ public class VoiceControl : MonoBehaviour
         }
         catch { }
         recognizer = null;
+        // Shut the shared speech engine too, so the next start opens the (then) default microphone afresh.
+        PhraseRecognitionSystem.OnError -= OnSpeechError;
+        try { if (PhraseRecognitionSystem.Status == SpeechSystemStatus.Running) PhraseRecognitionSystem.Shutdown(); } catch { }
 #endif
     }
 
@@ -286,13 +320,20 @@ public class VoiceControl : MonoBehaviour
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN || UNITY_WSA
     // Raised on the main thread.
     void OnPhrase(PhraseRecognizedEventArgs args) { Heard(args.text); }
+
+    // The speech engine stopped on its own (microphone unplugged, blocked by Windows privacy settings ...).
+    void OnSpeechError(SpeechError error)
+    {
+        Debug.LogWarning("VoiceControl: Windows speech recognition stopped: " + error +
+                         ". Check Windows Settings > Privacy > Microphone (allow desktop apps) and that the headset mic is connected.");
+        Toast(Loc.T("voice_no_mic"), 8f);
+    }
 #endif
 
     /// <summary>Handle one recognised phrase (public so it can be tested from the Inspector / other scripts).</summary>
     public void Heard(string text)
     {
         if (string.IsNullOrEmpty(text) || TutorialController.Instance != null) return;
-        if (!UnityEngine.XR.XRSettings.isDeviceActive) return;        // headset only
         string said = text.Trim().ToLowerInvariant();
 
         foreach (string wake in Wakes())

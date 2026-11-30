@@ -22,7 +22,7 @@ MonoBehaviour:
   back: {fileID: 8300000, guid: a3723b260c560944ca45ec5b066bc871, type: 3}
   volume: 1
   ambience: {fileID: 8300000, guid: 4445e2a7ab87349b58d1d84896d24e86, type: 3}
-  ambienceVolume: 0.3
+  ambienceVolume: 0.15
   roomAmbience: {fileID: 0}
   roomAmbienceVolume: 0.15
   panelColor: {r: 0.03, g: 0.06, b: 0.11, a: 0.92}

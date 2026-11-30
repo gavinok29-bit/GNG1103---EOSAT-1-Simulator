@@ -813,6 +813,14 @@ public class SatelliteInfoPanel : MonoBehaviour
 
     public void Unfreeze() { FreezeFacing = false; }
 
+    /// <summary>The trailer recorder: move panel i to a world position, as a controller grab would.</summary>
+    public void VideoMove(int i, Vector3 worldPos, Camera cam)
+    {
+        Panel p = ByIndex(i);
+        if (p == null || cam == null || group == null) return;
+        MovePanel(p, worldPos, cam, false);
+    }
+
     public RectTransform GetPanelRect(int i)
     {
         Panel p = ByIndex(i);

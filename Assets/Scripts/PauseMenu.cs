@@ -38,8 +38,8 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
     public static PauseMenu Instance { get; private set; }
 
     public string introScene = "StartingScreen";
-    public float distance = 1.8f;             // metres in front of the eyes
-    public float drop = 0.12f;                // a little below eye level
+    public float distance = 2.5f;             // metres in front of the eyes
+    public float drop = 0.15f;                // a little below eye level
     public Color frameColor = new Color(0.35f, 0.75f, 1f, 1f);
     public Color cardColor = new Color(0.03f, 0.06f, 0.11f, 1f);
     public Color titleColor = new Color(1f, 0.82f, 0.2f, 1f);
@@ -160,6 +160,7 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         if (LaunchSettings.MissionControlMode) SetLayer(ui, MissionControl.Layer);
         ui.gameObject.SetActive(true);
         if (pointerGo != null) pointerGo.SetActive(true);
+        SetLaserTarget(ui);
         ShowPage(Page.Main);
     }
 
@@ -169,6 +170,7 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         open = false;
         ui.gameObject.SetActive(false);
         if (pointerGo != null) pointerGo.SetActive(false);
+        SetLaserTarget(null);
         if (link != null && link.IsFilePlayback) link.SetPaused(wasPaused);
         if (playback != null) playback.enabled = playbackWasEnabled;
     }
@@ -290,7 +292,7 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
     // Where the menu wants to be: in front of the eyes, a little below eye level, facing you.
     void TargetPose(Transform head, out Vector3 pos, out Quaternion rot)
     {
-        float d = LaunchSettings.MissionControlMode ? Mathf.Min(distance, 1.3f) : distance;   // closer than the room's walls
+        float d = LaunchSettings.MissionControlMode ? Mathf.Min(distance, 2.0f) : distance;   // a bit closer in the room (it's drawn on top of the walls anyway)
         pos = head.position + head.forward * d - head.up * drop;
         rot = Quaternion.LookRotation(head.forward, head.up);
     }
@@ -355,6 +357,19 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
     // ---------------------------------------------------------------------------------
     //  Pointer: controller lasers in the headset, the mouse on desktop (MenuPointer)
     // ---------------------------------------------------------------------------------
+
+    // While the menu is open the lasers (ours, or the mission control room's) hit only the menu:
+    // panels, the satellite or the room's monitors in front of it no longer catch them first.
+    void SetLaserTarget(Transform root)
+    {
+        if (pointerGo != null)
+        {
+            MenuPointer own = pointerGo.GetComponent<MenuPointer>();
+            if (own != null) own.exclusiveRoot = root;
+        }
+        if (LaunchSettings.MissionControlMode && MissionControl.Instance != null && MissionControl.Instance.pointer != null)
+            MissionControl.Instance.pointer.exclusiveRoot = root;
+    }
 
     void BuildPointer()
     {
@@ -440,6 +455,11 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         var go = new GameObject(id + " Page");
         go.transform.SetParent(ui, false);
         pages[id] = go;
+        // the panel itself stops the controllers' lasers (it isn't a button, so nothing happens on click)
+        var stop = new GameObject("Laser Stop");
+        stop.transform.SetParent(go.transform, false);
+        stop.transform.localPosition = new Vector3(0f, 0f, 0.03f);
+        stop.AddComponent<BoxCollider>().size = new Vector3(size.x, size.y, 0.02f);
         if (LeanSkin.Available)
             LeanSkin.Card(go.transform, "Card", new Vector3(0f, 0f, 0.03f), size, cardColor, frameColor, 0.06f, true, SortCard, true);   // Lean GUI look
         else

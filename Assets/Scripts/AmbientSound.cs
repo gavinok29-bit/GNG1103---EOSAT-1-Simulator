@@ -6,8 +6,7 @@ using UnityEngine.SceneManagement;
 //
 //  The sounds and their volumes are in the UI theme (Assets/EOSAT/Resources/UiTheme.asset):
 //    ambience       everywhere (the 3D Scifi Kit's Ambiant_Loop)
-//    roomAmbience   added in the mission control room (the kit's Computer_loop)
-//  Swap the clips there to change them; leave one empty to turn it off.
+//    roomAmbience   added in the mission control room (the kit's Computer_loop)//  Swap the clips there to change them; leave one empty to turn it off.
 //  It creates itself and carries on between scenes without restarting; nothing needs setting up.
 // =====================================================================================
 

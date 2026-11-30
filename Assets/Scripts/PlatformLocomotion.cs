@@ -27,6 +27,12 @@ public class PlatformLocomotion : MonoBehaviour
     float verticalSpeed;
     float pitch;
 
+    // The guided tour's settings while the sticks and mouse drive the simulation on its screen:
+    [HideInInspector] public bool lookOnly;          // no walking or snap turning, but you can still look around
+    [HideInInspector] public bool mouseLook = true;  // desktop: right-drag turns your view (off when it flies the camera)
+    [HideInInspector] public bool easeToFace;        // desktop, with mouseLook off: turn gently back to faceForward
+    [HideInInspector] public Vector3 faceForward = Vector3.forward;
+
     void Awake()
     {
         if (viewCamera == null) viewCamera = Camera.main;
@@ -116,7 +122,7 @@ public class PlatformLocomotion : MonoBehaviour
         Vector2 stick = move.ReadValue<Vector2>();
         if (stick.magnitude < 0.15f) stick = Vector2.zero;
         Vector2 k = keys.ReadValue<Vector2>();
-        Vector2 input = Vector2.ClampMagnitude(stick + k, 1f);
+        Vector2 input = lookOnly ? Vector2.zero : Vector2.ClampMagnitude(stick + k, 1f);
 
         // walk relative to where the head is facing, flattened onto the floor
         Vector3 fwd = viewCamera.transform.forward; fwd.y = 0f;
@@ -137,7 +143,7 @@ public class PlatformLocomotion : MonoBehaviour
         }
 
         // snap turn (headset) around the head so you don't swing sideways
-        Vector2 t = turn.ReadValue<Vector2>();
+        Vector2 t = lookOnly ? Vector2.zero : turn.ReadValue<Vector2>();
         if (turnArmed && Mathf.Abs(t.x) > 0.7f)
         {
             turnArmed = false;
@@ -150,7 +156,21 @@ public class PlatformLocomotion : MonoBehaviour
 
         // mouse look (desktop only; in a headset you turn your head)
         Mouse m = Mouse.current;
-        if (!xr && m != null && m.rightButton.isPressed)
+        if (!xr && !mouseLook && easeToFace)
+        {
+            // the right mouse button is flying the simulation's camera: bring the view back to the screen
+            Vector3 f = faceForward; f.y = 0f;
+            if (f.sqrMagnitude > 1e-4f)
+            {
+                float yaw = viewCamera.transform.eulerAngles.y;
+                float want = Quaternion.LookRotation(f.normalized).eulerAngles.y;
+                float step = Mathf.MoveTowardsAngle(yaw, want, 180f * dt) - yaw;
+                if (Mathf.Abs(step) > 1e-3f) transform.RotateAround(viewCamera.transform.position, Vector3.up, step);
+                pitch = Mathf.MoveTowards(pitch, 0f, 120f * dt);
+                viewCamera.transform.localRotation = Quaternion.Euler(pitch, 0f, 0f);
+            }
+        }
+        if (!xr && mouseLook && m != null && m.rightButton.isPressed)
         {
             Vector2 d = m.delta.ReadValue() * mouseSensitivity;
             transform.Rotate(0f, d.x, 0f, Space.World);

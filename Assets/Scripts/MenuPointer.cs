@@ -27,6 +27,8 @@ public class MenuPointer : MonoBehaviour
     public float laserPitch = 0f;
     [Tooltip("Layers the pointer can hit (mission control limits it to its own room).")]
     public LayerMask raycastMask = ~0;
+    [Tooltip("While set (the pause menu is open), the laser only hits things inside this object and stops on it.")]
+    public Transform exclusiveRoot;
 
     class Hand
     {
@@ -121,6 +123,7 @@ public class MenuPointer : MonoBehaviour
     void Update()
     {
         bool xr = XRSettings.isDeviceActive;
+        Physics.SyncTransforms();              // menus that follow your head moved since the last physics step
         UpdateHand(left, xr);
         UpdateHand(right, xr);
         UpdateMouse(!xr);
@@ -191,6 +194,7 @@ public class MenuPointer : MonoBehaviour
         RaycastHit nearest = default(RaycastHit);
         for (int i = 0; i < n; i++)
         {
+            if (exclusiveRoot != null && !hits[i].transform.IsChildOf(exclusiveRoot)) continue;   // only the open menu
             if (hits[i].distance < bestAny) { bestAny = hits[i].distance; nearest = hits[i]; any = true; }
             MenuButton b = hits[i].collider.GetComponentInParent<MenuButton>();
             if (b != null && hits[i].distance < bestButton) { bestButton = hits[i].distance; button = b; info = hits[i]; }

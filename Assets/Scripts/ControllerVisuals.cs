@@ -38,7 +38,7 @@ public class ControllerVisuals : MonoBehaviour
     public Color laserColor = new Color(0.35f, 0.85f, 1f, 0.55f);
 
     [Header("Button labels (look at a controller)")]
-    public bool showButtonLabels = true;
+    public bool showButtonLabels = false;      // off: no text by the wrists (the pause menu's KEYBINDS page lists the controls)
     [Tooltip("The labels show while the controller is within this many degrees of the middle of your view.")]
     public float labelViewAngle = 32f;
     public float labelFadeSpeed = 6f;

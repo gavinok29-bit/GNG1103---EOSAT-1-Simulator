@@ -20,6 +20,7 @@ public static class FeatureVideoRecorder
 {
     const string Flag = "EOSAT_RecordFeatureVideo";
     const string DemoFlag = "EOSAT_RecordMissionControlDemo";
+    const string TrailerFlag = "EOSAT_RecordTrailer";
     const string StartScene = "Assets/StartingScreen.unity";
 
     static MediaEncoder encoder;
@@ -37,6 +38,12 @@ public static class FeatureVideoRecorder
         get { return Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Recordings", "EOSAT1_Mission_Control_Demo.mp4")); }
     }
 
+    /// <summary>Where Tools > EOSAT-1 > Record Trailer saves the 3 minute showcase trailer.</summary>
+    public static string TrailerOutputPath
+    {
+        get { return Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Recordings", "EOSAT1_Trailer.mp4")); }
+    }
+
     static FeatureVideoRecorder()
     {
         EditorApplication.playModeStateChanged += OnPlayMode;
@@ -48,7 +55,10 @@ public static class FeatureVideoRecorder
     [MenuItem("Tools/EOSAT-1/Record Mission Control Demo (45 s)")]
     public static void RecordMissionControlDemo() { StartRecording(true); }
 
-    static void StartRecording(bool demo)
+    [MenuItem("Tools/EOSAT-1/Record Trailer (3 min)")]
+    public static void RecordTrailer() { StartRecording(false, true); }
+
+    static void StartRecording(bool demo, bool trailer = false)
     {
         if (EditorApplication.isPlaying)
         {
@@ -59,6 +69,7 @@ public static class FeatureVideoRecorder
         EditorSceneManager.OpenScene(StartScene);
         SessionState.SetBool(Flag, true);
         SessionState.SetBool(DemoFlag, demo);
+        SessionState.SetBool(TrailerFlag, trailer);
         EditorApplication.isPlaying = true;
     }
 
@@ -67,8 +78,9 @@ public static class FeatureVideoRecorder
         if (state == PlayModeStateChange.EnteredPlayMode && SessionState.GetBool(Flag, false))
         {
             SessionState.SetBool(Flag, false);
-            Begin(SessionState.GetBool(DemoFlag, false));
+            Begin(SessionState.GetBool(DemoFlag, false), SessionState.GetBool(TrailerFlag, false));
             SessionState.SetBool(DemoFlag, false);
+            SessionState.SetBool(TrailerFlag, false);
         }
         else if (state == PlayModeStateChange.ExitingPlayMode)
         {
@@ -76,10 +88,11 @@ public static class FeatureVideoRecorder
         }
     }
 
-    static void Begin(bool demo)
+    static void Begin(bool demo, bool trailer)
     {
-        outPath = demo ? DemoOutputPath : OutputPath;
+        outPath = trailer ? TrailerOutputPath : demo ? DemoOutputPath : OutputPath;
         FeatureVideoDirector.MissionControlDemo = demo;
+        FeatureVideoDirector.Trailer = trailer;
         Directory.CreateDirectory(Path.GetDirectoryName(outPath));
         if (File.Exists(outPath)) File.Delete(outPath);
 

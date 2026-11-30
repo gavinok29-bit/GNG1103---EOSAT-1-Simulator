@@ -25,6 +25,10 @@ public class PlayerAvatar : MonoBehaviour
     public Transform head;                   // the player's head camera
     public Transform leftHand, rightHand;    // tracked controllers (may be null)
     public Transform floor;                  // the XR Origin: its height is the floor
+    /// <summary>The trailer recorder steers the right hand with this (a wave in the mirror); null = the real controller.</summary>
+    public static Transform VideoRightHand;
+    /// <summary>The trailer recorder holds the left hand here (relaxed at the side); null = the real controller.</summary>
+    public static Transform VideoLeftHand;
 
     public Color suitColor = new Color(0.92f, 0.93f, 0.95f);
     public Color trimColor = new Color(0.20f, 0.45f, 0.85f);
@@ -144,8 +148,8 @@ public class PlayerAvatar : MonoBehaviour
 
         bool xr = XRSettings.isDeviceActive;
         Vector3 down = Vector3.down, side = yaw * Vector3.right;
-        Reach(upperL, foreL, handBoneL, xr && Tracked(leftHand) ? leftHand : null, down - side * 0.5f, gloveL);
-        Reach(upperR, foreR, handBoneR, xr && Tracked(rightHand) ? rightHand : null, down + side * 0.5f, gloveR);
+        Reach(upperL, foreL, handBoneL, VideoLeftHand != null ? VideoLeftHand : (xr && Tracked(leftHand) ? leftHand : null), down - side * 0.5f, gloveL);
+        Reach(upperR, foreR, handBoneR, VideoRightHand != null ? VideoRightHand : (xr && Tracked(rightHand) ? rightHand : null), down + side * 0.5f, gloveR);
     }
 
     // Two-bone IK: bend the elbow (toward `pole`) so the hand reaches the controller.
@@ -278,10 +282,10 @@ public class PlayerAvatar : MonoBehaviour
         bool xr = XRSettings.isDeviceActive;
         Vector3 restL = shoulderL - Vector3.up * 0.55f * scale + fwd.normalized * 0.12f * scale;
         Vector3 restR = shoulderR - Vector3.up * 0.55f * scale + fwd.normalized * 0.12f * scale;
-        Vector3 hl = xr && Tracked(leftHand) ? leftHand.position : restL;
-        Vector3 hr = xr && Tracked(rightHand) ? rightHand.position : restR;
-        Quaternion rl = xr && Tracked(leftHand) ? leftHand.rotation : yaw;
-        Quaternion rr = xr && Tracked(rightHand) ? rightHand.rotation : yaw;
+        Vector3 hl = VideoLeftHand != null ? VideoLeftHand.position : xr && Tracked(leftHand) ? leftHand.position : restL;
+        Vector3 hr = VideoRightHand != null ? VideoRightHand.position : xr && Tracked(rightHand) ? rightHand.position : restR;
+        Quaternion rl = VideoLeftHand != null ? VideoLeftHand.rotation : xr && Tracked(leftHand) ? leftHand.rotation : yaw;
+        Quaternion rr = VideoRightHand != null ? VideoRightHand.rotation : xr && Tracked(rightHand) ? rightHand.rotation : yaw;
 
         Limb(armL, shoulderL, hl, 0.11f * scale);
         Limb(armR, shoulderR, hr, 0.11f * scale);

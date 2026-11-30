@@ -29,7 +29,7 @@ using UnityEngine.UI;
 // =====================================================================================
 
 [DefaultExecutionOrder(-10000)]
-public class FeatureVideoDirector : MonoBehaviour
+public partial class FeatureVideoDirector : MonoBehaviour
 {
     public const int Fps = 30, Width = 1920, Height = 1080;
     const int CaptionLayer = 31;
@@ -85,7 +85,7 @@ public class FeatureVideoDirector : MonoBehaviour
         if (startedFrench) Loc.Toggle();
         startedSource = LaunchSettings.Source;
 
-        StartCoroutine(MissionControlDemo ? MissionControlTimeline() : Timeline());
+        StartCoroutine(Trailer ? TrailerTimeline() : MissionControlDemo ? MissionControlTimeline() : Timeline());
     }
 
     void Update()
@@ -108,6 +108,7 @@ public class FeatureVideoDirector : MonoBehaviour
             frame.ReadPixels(new Rect(0, 0, Width, Height), 0, 0, false);
             RenderTexture.active = prev;
             if (FrameSink != null) FrameSink(frame);
+            SaveContactFrame(frame);
             framesWritten++;
         }
         grabPending = false;
@@ -115,6 +116,7 @@ public class FeatureVideoDirector : MonoBehaviour
         if (captionFramesLeft > 0 && --captionFramesLeft == 0) captionGoal = 0f;
         captionAlpha = Mathf.MoveTowards(captionAlpha, captionGoal, 4f / Fps);
         if (captionGroup != null) captionGroup.alpha = captionAlpha;
+        UpdateTrailerOverlay();
     }
 
     void LateUpdate()
@@ -127,6 +129,8 @@ public class FeatureVideoDirector : MonoBehaviour
     void OnDestroy()
     {
         Running = false;
+        PutSettingsBack();
+        ColourBlindFilter.VideoCamera = null;
         Time.captureFramerate = 0;
         if (target != null) target.targetTexture = null;
         foreach (RenderTexture r in new[] { rt, capBlack, capWhite, composite }) if (r != null) r.Release();
@@ -135,7 +139,7 @@ public class FeatureVideoDirector : MonoBehaviour
     bool OverlayVisible()
     {
         return (captionGroup != null && captionGroup.alpha > 0.002f) || (cardGroup != null && cardGroup.alpha > 0.002f)
-            || (fader != null && fader.color.a > 0.002f);
+            || (fader != null && fader.color.a > 0.002f) || TrailerOverlayVisible();
     }
 
     void RenderCaptions(RenderTexture into, Color background)
@@ -544,6 +548,8 @@ public class FeatureVideoDirector : MonoBehaviour
         for (int i = 0; i < n; i++)
         {
             float u = n > 1 ? i / (float)(n - 1) : 1f;
+            cuePrev = i == 0 ? -1f : cueCur;
+            cueCur = u;
             if (step != null) step(u);
             float a = 0f;
             if (fadeIn && i < fade) a = 1f - i / (float)fade;
@@ -707,6 +713,7 @@ public class FeatureVideoDirector : MonoBehaviour
         target = c;
         targetFovBefore = c.fieldOfView;
         c.targetTexture = rt;
+        ColourBlindFilter.VideoCamera = c;
         if ((VRViewRig.Instance != null && c == VRViewRig.Instance.viewCamera) || c == roomCam || c == videoCam) c.fieldOfView = 60f;
         c.cullingMask &= ~(1 << CaptionLayer);
     }
@@ -761,6 +768,8 @@ public class FeatureVideoDirector : MonoBehaviour
         capBody = Label("Body", cap, new Vector2(34f, -74f), new Vector2(-50f, 84f), 28f, FontStyles.Normal, Color.white);
         captionGroup.alpha = 0f;
 
+        BuildTrailerOverlay(cgo.transform);
+
         // full-screen black fader (between shots)
         RectTransform fr = Rect("Fader", cgo.transform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
         fader = fr.gameObject.AddComponent<Image>();
@@ -771,12 +780,12 @@ public class FeatureVideoDirector : MonoBehaviour
         RectTransform card = Rect("Card", cgo.transform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
         card.gameObject.AddComponent<Image>().color = new Color(0.01f, 0.02f, 0.05f, 1f);
         cardGroup = card.gameObject.AddComponent<CanvasGroup>();
-        RectTransform line = Rect("Line", card, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -6f), new Vector2(900f, 4f));
+        RectTransform line = Rect("Line", card, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 2f), new Vector2(900f, 4f));
         line.gameObject.AddComponent<Image>().color = new Color(0.35f, 0.75f, 1f);
-        cardTitle = Label("Card Title", card, Vector2.zero, Vector2.zero, 84f, FontStyles.Bold, Color.white);
+        cardTitle = Label("Card Title", card, Vector2.zero, Vector2.zero, 72f, FontStyles.Bold, Color.white);
         Center(cardTitle.rectTransform, new Vector2(0f, 70f), new Vector2(1700f, 120f));
         cardBody = Label("Card Body", card, Vector2.zero, Vector2.zero, 36f, FontStyles.Normal, new Color(0.65f, 0.8f, 0.95f));
-        Center(cardBody.rectTransform, new Vector2(0f, -80f), new Vector2(1600f, 140f));
+        Center(cardBody.rectTransform, new Vector2(0f, -150f), new Vector2(1600f, 260f));
         cardTitle.alignment = TextAlignmentOptions.Center;
         cardBody.alignment = TextAlignmentOptions.Top;
         cardGroup.alpha = 0f;

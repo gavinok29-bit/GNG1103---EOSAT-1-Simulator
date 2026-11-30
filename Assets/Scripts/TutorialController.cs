@@ -120,8 +120,44 @@ public partial class TutorialController : MonoBehaviour, IMenuHandler   // the s
         return a;
     }
 
-    void OnEnable() { Loc.Changed += RefreshText; }
-    void OnDisable() { Loc.Changed -= RefreshText; }
+    void OnEnable()
+    {
+        Loc.Changed += RefreshText;
+        RenderPipelineManager.beginCameraRendering += BeforeCamera;
+        RenderPipelineManager.endCameraRendering += AfterCamera;
+    }
+
+    void OnDisable()
+    {
+        Loc.Changed -= RefreshText;
+        RenderPipelineManager.beginCameraRendering -= BeforeCamera;
+        RenderPipelineManager.endCameraRendering -= AfterCamera;
+        AfterCamera(default(ScriptableRenderContext), screenCam);
+    }
+
+    // The screen's camera is lit by the simulator's Sun alone. URP picks one "main" directional light
+    // per camera (the brightest it can see), and the platform's own sun would win and light nothing
+    // there, leaving the satellite black. So the platform's lights are off while the screen draws.
+    readonly List<Light> platformLights = new List<Light>();
+    Light simSun, sunBefore;
+    bool lightsSwapped;
+
+    void BeforeCamera(ScriptableRenderContext ctx, Camera cam)
+    {
+        if (cam == null || cam != screenCam || lightsSwapped) return;
+        lightsSwapped = true;
+        foreach (Light l in platformLights) if (l != null) l.enabled = false;
+        sunBefore = RenderSettings.sun;
+        if (simSun != null) RenderSettings.sun = simSun;
+    }
+
+    void AfterCamera(ScriptableRenderContext ctx, Camera cam)
+    {
+        if (cam == null || cam != screenCam || !lightsSwapped) return;
+        lightsSwapped = false;
+        foreach (Light l in platformLights) if (l != null) l.enabled = true;
+        RenderSettings.sun = sunBefore;
+    }
 
     void OnDestroy()
     {
@@ -188,7 +224,11 @@ public partial class TutorialController : MonoBehaviour, IMenuHandler   // the s
         }
         foreach (GameObject r in platformRoots)
         {
-            foreach (Light l in r.GetComponentsInChildren<Light>(true)) l.cullingMask = 1 << PlatformLayer;
+            foreach (Light l in r.GetComponentsInChildren<Light>(true))
+            {
+                l.cullingMask = 1 << PlatformLayer;
+                if (l.enabled) platformLights.Add(l);
+            }
             foreach (Camera c in r.GetComponentsInChildren<Camera>(true))
                 if (c.targetTexture == null) c.cullingMask = 1 << PlatformLayer;
         }
@@ -222,6 +262,10 @@ public partial class TutorialController : MonoBehaviour, IMenuHandler   // the s
         AsyncOperation op = SceneManager.LoadSceneAsync(scene, LoadSceneMode.Additive);
         while (!op.isDone) yield return null;
         simScene = SceneManager.GetSceneByName(scene);
+        // Space lighting comes from the simulator scene (as in mission control): the platform scene's
+        // baked environment left the satellite's metal and solar panels black on the screen.
+        SceneManager.SetActiveScene(simScene);
+        DynamicGI.UpdateEnvironment();
         yield return null;                     // let the simulator's Start methods run
         yield return null;
 
@@ -251,7 +295,11 @@ public partial class TutorialController : MonoBehaviour, IMenuHandler   // the s
             foreach (Camera c in root.GetComponentsInChildren<Camera>(true)) c.enabled = false;
             foreach (AudioListener a in root.GetComponentsInChildren<AudioListener>(true)) a.enabled = false;
             foreach (TrackedPoseDriver t in root.GetComponentsInChildren<TrackedPoseDriver>(true)) t.enabled = false;
-            foreach (Light l in root.GetComponentsInChildren<Light>(true)) l.cullingMask &= ~(1 << PlatformLayer);
+            foreach (Light l in root.GetComponentsInChildren<Light>(true))
+            {
+                l.cullingMask &= ~(1 << PlatformLayer);
+                if (l.type == LightType.Directional && l.enabled && (simSun == null || l.intensity > simSun.intensity)) simSun = l;
+            }
         }
         link = FindAnyObjectByType<VRLinkClient>();
         rig = VRViewRig.Instance != null ? VRViewRig.Instance : FindAnyObjectByType<VRViewRig>();
@@ -316,8 +364,8 @@ public partial class TutorialController : MonoBehaviour, IMenuHandler   // the s
     // ---------------------------------------------------------------------------------
 
     static readonly Vector3 ScreenCentre = new Vector3(0f, 2.25f, 0.5f);   // in the console's space
-    static readonly Vector3 CardCentre = new Vector3(0f, 0.86f, -0.2f);    // in front of the pedestal
-    static readonly Vector2 CardSize = new Vector2(3.0f, 0.8f);
+    static readonly Vector3 CardCentre = new Vector3(0f, 0.78f, -0.2f);    // in front of the pedestal, its frame clear of the screen's
+    static readonly Vector2 CardSize = new Vector2(2.9f, 0.62f);
 
     void BuildUi()
     {
@@ -331,7 +379,7 @@ public partial class TutorialController : MonoBehaviour, IMenuHandler   // the s
         screenRoot.SetParent(ui, false);
         if (LeanSkin.Available)
             LeanSkin.Card(screenRoot, "Screen Frame", ScreenCentre + new Vector3(0f, 0f, 0.03f), screenSize + new Vector2(0.08f, 0.08f),
-                          cardColor, frameColor, 0.05f, true, 17);
+                          cardColor, frameColor, 0.05f, true, 17, false, false);   // plain frame: the sci-fi one's tabs hit the title and the card
         Shader sh = Shader.Find("Universal Render Pipeline/Unlit");
         if (sh == null) sh = Shader.Find("Unlit/Texture");
         screenMat = new Material(sh);
@@ -354,24 +402,24 @@ public partial class TutorialController : MonoBehaviour, IMenuHandler   // the s
         // ---- caption card ----
         if (LeanSkin.Available)
             LeanSkin.Card(ui, "Caption Card", CardCentre + new Vector3(0f, 0f, 0.02f), CardSize, cardColor, highlightColor, 0.05f, true, 18);
-        float left = -CardSize.x / 2f + 0.12f, textW = 2.15f, cx = left + textW / 2f, z = CardCentre.z - 0.01f;
-        progressText = Text(ui, "Progress", new Vector3(cx, CardCentre.y + 0.31f, z), new Vector2(textW, 0.08f), 0.8f, TextAlignmentOptions.Left);
+        float left = -CardSize.x / 2f + 0.1f, textW = 1.95f, cx = left + textW / 2f, z = CardCentre.z - 0.01f;
+        progressText = Text(ui, "Progress", new Vector3(cx, CardCentre.y + 0.25f, z), new Vector2(textW, 0.07f), 0.8f, TextAlignmentOptions.Left);
         progressText.color = new Color(0.6f, 0.75f, 0.9f);
-        titleText = Text(ui, "Title", new Vector3(cx, CardCentre.y + 0.2f, z), new Vector2(textW, 0.14f), 2.2f, TextAlignmentOptions.Left);
+        titleText = Text(ui, "Title", new Vector3(cx, CardCentre.y + 0.15f, z), new Vector2(textW, 0.13f), 2.2f, TextAlignmentOptions.Left);
         titleText.color = highlightColor;
         titleText.fontStyle = FontStyles.Bold;
-        bodyText = Text(ui, "Body", new Vector3(cx, CardCentre.y - 0.06f, z), new Vector2(textW, 0.36f), 1.3f, TextAlignmentOptions.TopLeft);
+        bodyText = Text(ui, "Body", new Vector3(cx, CardCentre.y - 0.07f, z), new Vector2(textW, 0.28f), 1.4f, TextAlignmentOptions.TopLeft);
         bodyText.color = Color.white;
         bodyText.textWrappingMode = TextWrappingModes.Normal;
-        statusText = Text(ui, "Status", new Vector3(cx, CardCentre.y - 0.32f, z), new Vector2(textW, 0.09f), 1.1f, TextAlignmentOptions.Left);
+        statusText = Text(ui, "Status", new Vector3(cx, CardCentre.y - 0.255f, z), new Vector2(textW, 0.07f), 1.1f, TextAlignmentOptions.Left);
         statusText.fontStyle = FontStyles.Bold;
 
-        float bx = CardSize.x / 2f - 0.45f;
-        bNext = Button(ui, "next", new Vector3(bx, CardCentre.y - 0.05f, CardCentre.z), new Vector2(0.62f, 0.24f),
+        float bx = CardSize.x / 2f - 0.42f;   // buttons right of the text (the text ends at x = left + textW)
+        bNext = Button(ui, "next", new Vector3(bx, CardCentre.y, CardCentre.z), new Vector2(0.62f, 0.24f),
                        new Color(0.10f, 0.42f, 0.20f), new Color(0.20f, 0.80f, 0.40f));
-        bEnter = Button(ui, "enter", new Vector3(bx - 0.1f, CardCentre.y + 0.12f, CardCentre.z), new Vector2(0.8f, 0.22f),
+        bEnter = Button(ui, "enter", new Vector3(bx, CardCentre.y + 0.13f, CardCentre.z), new Vector2(0.66f, 0.21f),
                         new Color(0.10f, 0.42f, 0.20f), new Color(0.20f, 0.80f, 0.40f));
-        bMenu = Button(ui, "mainmenu", new Vector3(bx - 0.1f, CardCentre.y - 0.16f, CardCentre.z), new Vector2(0.8f, 0.2f),
+        bMenu = Button(ui, "mainmenu", new Vector3(bx, CardCentre.y - 0.13f, CardCentre.z), new Vector2(0.66f, 0.21f),
                        new Color(0.16f, 0.32f, 0.55f), new Color(0.30f, 0.62f, 1f));
 
         // ---- camera wheel (in front of the screen; hold B / E) ----
@@ -529,8 +577,19 @@ public partial class TutorialController : MonoBehaviour, IMenuHandler   // the s
 
         // What you can use in this step (so A on NEXT doesn't also pause the simulation, and so on).
         bool simStage = s.sim;
-        if (walk != null) walk.enabled = !simStage;                         // the sticks fly the camera instead of walking
-        if (rig != null) rig.InputBlocked = !(s.goal == Goal.Orbit || s.goal == Goal.Zoom || s.goal == Goal.Finish);
+        bool flying = s.goal == Goal.Orbit || s.goal == Goal.Zoom || s.goal == Goal.Finish;   // sticks / right mouse fly the camera
+        if (walk != null)
+        {
+            // You can always look around (head, or right mouse on desktop); on the simulation's steps the
+            // sticks drive it instead of walking, and while the right mouse flies the camera the desktop
+            // view turns gently back to the screen.
+            walk.enabled = true;
+            walk.lookOnly = simStage;
+            walk.mouseLook = !(simStage && flying);
+            walk.easeToFace = true;
+            if (menu != null) walk.faceForward = menu.transform.forward;
+        }
+        if (rig != null) rig.InputBlocked = !flying;
         if (playback != null) playback.enabled = s.goal == Goal.Play || s.goal == Goal.PauseThenPlay || s.goal == Goal.Finish;
 
         saw = false;
@@ -567,7 +626,7 @@ public partial class TutorialController : MonoBehaviour, IMenuHandler   // the s
         Step s = steps[index];
         bool fr = Loc.IsFrench;
         progressText.text = (fr ? "TUTORIEL  ·  Étape " : "TUTORIAL  ·  Step ") + (index + 1) + " / " + steps.Count +
-                            (fr ? "      Quitter : bouton menu ou Échap" : "      Leave: menu button or Esc");
+                            (fr ? "      Quitter : Menu / Échap" : "      Leave: Menu / Esc");
         titleText.text = fr ? s.titleFr : s.titleEn;
         bodyText.text = fr ? s.bodyFr : s.bodyEn;
         bool next = s.goal == Goal.Next, finish = s.goal == Goal.Finish;
@@ -575,12 +634,12 @@ public partial class TutorialController : MonoBehaviour, IMenuHandler   // the s
         bEnter.gameObject.SetActive(finish);
         bMenu.gameObject.SetActive(finish);
         bNext.label.text = L("NEXT", "SUIVANT");
-        bEnter.label.text = L("ENTER SIMULATION", "ENTRER DANS LA SIMULATION");
+        bEnter.label.text = L("START", "LANCER");
         bMenu.label.text = Loc.T("pause_mainmenu");
         if (done) { statusText.text = L("DONE!", "BRAVO !"); statusText.color = doneColor; }
         else if (s.sim && !simReady) { statusText.text = L("Loading the simulation…", "Chargement de la simulation…"); statusText.color = highlightColor; }
         else if (next || finish) statusText.text = "";
-        else { statusText.text = L("Your turn: do it to continue.", "À vous : faites-le pour continuer."); statusText.color = highlightColor; }
+        else { statusText.text = L("Your turn!", "À vous !"); statusText.color = highlightColor; }
         if (wheelOpen) RefreshWheel();
         if (screenText != null && screenText.gameObject.activeSelf) ShowFeed(s.sim);
     }
@@ -608,6 +667,7 @@ public partial class TutorialController : MonoBehaviour, IMenuHandler   // the s
         }
         if (GoalMet(s))
         {
+            if (s.goal == Goal.LookAround) { Advance(); return; }   // straight on, no DONE pause
             done = true;
             doneAt = Time.unscaledTime + 1.2f;
             RefreshText();
@@ -690,85 +750,85 @@ public partial class TutorialController : MonoBehaviour, IMenuHandler   // the s
     {
         if (fr)
             return "<size=130%><b>COMMANDES : CASQUE RV</b></size>\n\n" +
-                   Row("Regarder autour", "Tournez la tête") +
-                   Row("Choisir une caméra (roue)", "Maintenir B, viser, relâcher B") +
-                   Row("Tourner autour du satellite", "Joystick gauche gauche / droite") +
-                   Row("Passer dessus / dessous (sans limite)", "Joystick gauche haut / bas") +
-                   Row("Zoom avant / arrière", "Poignée gauche / poignée droite") +
-                   Row("Caméra à sa position de départ", "Appuyer sur un joystick") +
-                   Row("Pause / lecture, valider", "A (manette droite)") +
-                   Row("Plus lent / plus rapide", "Joystick droit gauche / droite") +
-                   Row("Événement suivant / précédent", "Joystick droit haut / bas") +
-                   Row("Lignes Soleil et Terre", "Y (manette gauche)") +
+                   Row("Regarder", "Tourner la tête") +
+                   Row("Caméras (roue)", "Maintenir B, viser, relâcher") +
+                   Row("Tourner autour", "Joystick G gauche / droite") +
+                   Row("Dessus / dessous", "Joystick G haut / bas") +
+                   Row("Zoom", "Poignée G / D") +
+                   Row("Recentrer la caméra", "Cliquer un joystick") +
+                   Row("Pause / lecture", "A") +
+                   Row("Vitesse", "Joystick D gauche / droite") +
+                   Row("Événements", "Joystick D haut / bas") +
+                   Row("Lignes Soleil / Terre", "Y") +
                    Row("Flèche de vitesse", "Maintenir Y") +
-                   Row("Panneaux d'information", "X (manette gauche)") +
-                   Row("Reculer / avancer de 60 s", "Gâchette gauche / droite") +
-                   Row("Déplacer un panneau", "Viser le panneau + maintenir la gâchette") +
-                   Row("Panneaux à leur place", "Maintenir X") +
-                   Row("Centre de contrôle", "Viser le bouton du satellite + gâchette / A") +
-                   Row("Marcher / tourner (centre de contrôle)", "Joystick gauche / joystick droit") +
-                   Row("Commandes vocales", "« Ordinateur » + une commande (« aide »)") +
-                   Row("Menu pause", "Bouton menu (manette gauche)");
+                   Row("Panneaux", "X") +
+                   Row("Panneaux en place", "Maintenir X") +
+                   Row("Déplacer un panneau", "Viser + gâchette") +
+                   Row("± 60 s", "Gâchette G / D") +
+                   Row("Centre de contrôle", "Bouton du satellite") +
+                   Row("Marcher / tourner", "Joystick G / D") +
+                   Row("Voix", "« Ordinateur » + commande") +
+                   Row("Menu pause", "Bouton menu");
         return "<size=130%><b>CONTROLS: VR HEADSET</b></size>\n\n" +
                Row("Look around", "Turn your head") +
-               Row("Choose a camera (wheel)", "Hold B, point, let go of B") +
-               Row("Revolve around the satellite", "Left thumbstick left / right") +
-               Row("Go over / under it (no limit)", "Left thumbstick up / down") +
-               Row("Zoom in / out", "Left grip / right grip") +
-               Row("Camera back to home position", "Press either thumbstick down") +
-               Row("Pause / play, accept", "A (right controller)") +
-               Row("Slower / faster", "Right thumbstick left / right") +
-               Row("Next / previous event", "Right thumbstick up / down") +
-               Row("Sun and Earth lines", "Y (left controller)") +
+               Row("Cameras (wheel)", "Hold B, point, let go") +
+               Row("Circle the satellite", "Left stick left / right") +
+               Row("Over / under", "Left stick up / down") +
+               Row("Zoom", "Left / right grip") +
+               Row("Reset camera", "Click a thumbstick") +
+               Row("Pause / play", "A") +
+               Row("Speed", "Right stick left / right") +
+               Row("Events", "Right stick up / down") +
+               Row("Sun / Earth lines", "Y") +
                Row("Velocity arrow", "Hold Y") +
-               Row("Information panels", "X (left controller)") +
-               Row("Jump back / ahead 60 s", "Left / right trigger") +
-               Row("Move a panel", "Point at it + hold the trigger") +
-               Row("Panels back to their places", "Hold X") +
-               Row("Mission control room", "Aim at the satellite's button + trigger / A") +
-               Row("Walk / turn (mission control)", "Left thumbstick / right thumbstick") +
-               Row("Voice commands", "\"Computer\" + a command (\"help\")") +
-               Row("Pause menu", "Menu button (left controller)");
+               Row("Panels", "X") +
+               Row("Reset panels", "Hold X") +
+               Row("Move a panel", "Point + hold trigger") +
+               Row("± 60 s", "Left / right trigger") +
+               Row("Mission control", "Satellite's button") +
+               Row("Walk / turn", "Left / right stick") +
+               Row("Voice", "\"Computer\" + command") +
+               Row("Pause menu", "Menu button");
     }
 
     public static string PageKeyboard(bool fr)
     {
         if (fr)
             return "<size=130%><b>COMMANDES : CLAVIER ET SOURIS</b></size>\n\n" +
-                   Row("Regarder / tourner autour", "Clic droit + glisser, ou W A S D") +
-                   Row("Zoom avant / arrière", "Molette, ou Q / Z") +
-                   Row("Choisir une caméra (roue)", "Maintenir E + souris, relâcher E") +
+                   Row("Regarder / tourner", "Clic droit + glisser, W A S D") +
+                   Row("Zoom", "Molette, Q / Z") +
+                   Row("Caméras (roue)", "Maintenir E") +
                    Row("Pause / lecture", "Espace") +
-                   Row("Plus lent / plus rapide", "- / =") +
-                   Row("Reculer / avancer de 60 s", "Flèche gauche / droite") +
-                   Row("Événement précédent / suivant", "P / N") +
-                   Row("Retour au début", "R") +
-                   Row("Lignes Soleil et Terre", "L") +
-                   Row("Panneaux d'information", "I  (1, 2, 3, 4 : un seul panneau)") +
-                   Row("Panneau énergie / son graphique", "5 / 6  (DONNÉES D'ÉNERGIE activé)") +
+                   Row("Vitesse", "- / =") +
+                   Row("± 60 s", "Flèches gauche / droite") +
+                   Row("Événements", "P / N") +
+                   Row("Au début", "R") +
+                   Row("Lignes Soleil / Terre", "L") +
+                   Row("Panneaux", "I  (1 à 4 : un seul)") +
+                   Row("Énergie / graphique", "5 / 6") +
                    Row("Déplacer un panneau", "Clic gauche + glisser") +
-                   Row("Panneaux à leur place", "H") +
-                   Row("Centre de contrôle", "Clic gauche sur le bouton du satellite") +
-                   Row("Marcher (centre de contrôle)", "W A S D") +
-                   Row("Recentrer la vue", "C") +
+                   Row("Panneaux en place", "H") +
+                   Row("Centre de contrôle", "Clic sur le satellite") +
+                   Row("Marcher", "W A S D") +
+                   Row("Recentrer", "C") +
                    Row("Menu pause", "Échap");
         return "<size=130%><b>CONTROLS: KEYBOARD AND MOUSE</b></size>\n\n" +
-               Row("Look / fly around", "Hold right mouse + drag, or W A S D") +
-               Row("Zoom in / out", "Mouse wheel, or Q / Z") +
-               Row("Choose a camera (wheel)", "Hold E + move the mouse, let go of E") +
+               Row("Look / fly around", "Right-drag, or W A S D") +
+               Row("Zoom", "Mouse wheel, Q / Z") +
+               Row("Cameras (wheel)", "Hold E") +
                Row("Pause / play", "Space") +
-               Row("Slower / faster", "- / =") +
-               Row("Jump back / ahead 60 s", "Left / Right arrow") +
-               Row("Previous / next event", "P / N") +
-               Row("Back to the start", "R") +
-               Row("Sun and Earth lines", "L") +
-               Row("Information panels", "I  (1, 2, 3, 4: one panel)") +
-               Row("Power panel / its graph", "5 / 6  (POWER DATA on)") +
-               Row("Move a panel", "Left-click + drag") +
-               Row("Panels back to their places", "H") +
-               Row("Mission control room", "Left-click the button on the satellite") +
-               Row("Walk (mission control)", "W A S D") +
-               Row("Re-centre the view", "C") +
+               Row("Speed", "- / =") +
+               Row("± 60 s", "Left / Right arrow") +
+               Row("Events", "P / N") +
+               Row("Back to start", "R") +
+               Row("Sun / Earth lines", "L") +
+               Row("Panels", "I  (1 to 4: one panel)") +
+               Row("Power / graph", "5 / 6") +
+               Row("Move a panel", "Left-drag") +
+               Row("Reset panels", "H") +
+               Row("Mission control", "Click the satellite") +
+               Row("Walk", "W A S D") +
+               Row("Re-centre", "C") +
                Row("Pause menu", "Esc");
     }
 

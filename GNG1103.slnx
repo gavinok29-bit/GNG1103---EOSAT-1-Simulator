@@ -1,6 +1,6 @@
 ﻿<Solution>
-  <Project Path="ParallelCascades.ProceduralShaders.Editor.csproj" />
   <Project Path="Assembly-CSharp.csproj" />
+  <Project Path="ParallelCascades.ProceduralShaders.Editor.csproj" />
   <Project Path="LeanCommon.csproj" />
   <Project Path="LeanTransition.csproj" />
   <Project Path="Assembly-CSharp-Editor.csproj" />

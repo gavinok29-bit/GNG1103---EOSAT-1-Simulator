@@ -27,6 +27,8 @@ public class ColourBlindFilter : MonoBehaviour
 {
     /// <summary>How strong the correction is (0 = none, 1 = full).</summary>
     public static float Strength = 1f;
+    /// <summary>The trailer recorder's camera: it draws into a texture but is really the screen view.</summary>
+    public static Camera VideoCamera;
 
     const int VolumeLayer = 31;               // a layer nothing else uses: only cameras we pick see the volume
 
@@ -109,7 +111,7 @@ public class ColourBlindFilter : MonoBehaviour
         {
             if (cam == null || cam.cameraType != CameraType.Game) continue;
             var data = cam.GetUniversalAdditionalCameraData();
-            if (cam.targetTexture != null)
+            if (cam.targetTexture != null && cam != VideoCamera)
             {
                 // a monitor's camera: never corrected (the headset camera corrects what it shows)
                 if (data != null) data.volumeLayerMask &= ~(1 << VolumeLayer);

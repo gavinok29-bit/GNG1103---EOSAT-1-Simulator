@@ -10,7 +10,7 @@ using UnityEngine;
 //    PANEL INFO   standard <-> advanced (InfoSettings)
 //    POWER DATA   on <-> off (PowerSettings)
 //    COLOURS      standard <-> colour-blind safe (ColourSettings)
-//    VOICE        on <-> off (VoiceSettings, Windows headset only)
+//    VOICE        on <-> off (VoiceSettings, Windows: the headset mic, or the PC's default mic)
 //    BACK         back to the menu (or Esc / the left controller's menu button)
 //  Every choice is saved (PlayerPrefs) and used by the simulator and the mission control room.
 //

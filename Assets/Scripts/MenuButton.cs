@@ -84,6 +84,9 @@ public class MenuButton : MonoBehaviour
 
     public void SetHover(bool on) { hovered = on; }
 
+    /// <summary>Move the button (local position) and make that its resting place for the press animation.</summary>
+    public void MoveTo(Vector3 localPosition) { transform.localPosition = restPos = localPosition; }
+
     /// <summary>True while a pointer (controller laser or mouse) is on it.</summary>
     public bool Hovered { get { return hovered; } }
 
