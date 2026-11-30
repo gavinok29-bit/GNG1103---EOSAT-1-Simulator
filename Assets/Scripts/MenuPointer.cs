@@ -38,6 +38,8 @@ public class MenuPointer : MonoBehaviour
         public MenuButton hover;
     }
 
+    const int LaserSortingOrder = 25;          // pause menu: card 18, buttons 19, text 20
+
     Hand left, right;
     MenuButton mouseHover;
     Material laserMat;
@@ -97,6 +99,7 @@ public class MenuPointer : MonoBehaviour
         h.line.widthMultiplier = laserWidth;
         h.line.numCapVertices = 2;
         h.line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        h.line.sortingOrder = LaserSortingOrder;   // over the pause menu's always-on-top card, so the end shows on it
 
         GameObject dot = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         dot.name = "Laser Dot";
@@ -107,6 +110,7 @@ public class MenuPointer : MonoBehaviour
         var mr = dot.GetComponent<MeshRenderer>();
         mr.sharedMaterial = laserMat;
         mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        mr.sortingOrder = LaserSortingOrder;
         h.dot = dot.transform;
         return h;
     }
@@ -179,6 +183,8 @@ public class MenuPointer : MonoBehaviour
 
     // The nearest button along the ray. Solid room parts (walls, monitor frames) don't block it,
     // since the buttons sit on them; with no button, the nearest surface (for the laser's end).
+    // A menu panel (MenuBlocker, e.g. the pause menu's card) is different: it is drawn on top of
+    // everything, so the laser stops on it even when a wall is nearer, and buttons behind it can't be hit.
     readonly RaycastHit[] hits = new RaycastHit[32];
 
     bool FirstHit(Ray ray, float distance, out RaycastHit info, out MenuButton button)
@@ -186,17 +192,42 @@ public class MenuPointer : MonoBehaviour
         info = default(RaycastHit);
         button = null;
         int n = Physics.RaycastNonAlloc(ray, hits, distance, raycastMask, QueryTriggerInteraction.Collide);
-        float bestButton = float.MaxValue, bestAny = float.MaxValue;
+        float bestButton = float.MaxValue, bestAny = float.MaxValue, bestPanel = float.MaxValue;
         bool any = false;
-        RaycastHit nearest = default(RaycastHit);
+        RaycastHit nearest = default(RaycastHit), panel = default(RaycastHit);
         for (int i = 0; i < n; i++)
         {
             if (hits[i].distance < bestAny) { bestAny = hits[i].distance; nearest = hits[i]; any = true; }
+            if (hits[i].collider.GetComponent<MenuBlocker>() != null && hits[i].distance < bestPanel)
+            { bestPanel = hits[i].distance; panel = hits[i]; }
             MenuButton b = hits[i].collider.GetComponentInParent<MenuButton>();
             if (b != null && hits[i].distance < bestButton) { bestButton = hits[i].distance; button = b; info = hits[i]; }
         }
-        if (button == null && any) info = nearest;
+        if (button != null && bestButton > bestPanel) button = null;     // hidden behind a menu panel
+        if (button == null && any) info = bestPanel < float.MaxValue ? panel : nearest;
         return any;
+    }
+
+    /// <summary>Move the lasers and their dots to another layer (the pause menu's AR view draws only its own layer).</summary>
+    public void SetLaserLayer(int layer)
+    {
+        foreach (Hand h in new[] { left, right })
+        {
+            if (h == null || h.line == null) continue;
+            h.line.gameObject.layer = layer;
+            if (h.dot != null) h.dot.gameObject.layer = layer;
+        }
+    }
+
+    /// <summary>The layer the lasers are on now.</summary>
+    public int LaserLayer
+    {
+        get
+        {
+            if (left != null && left.line != null) return left.line.gameObject.layer;
+            if (right != null && right.line != null) return right.line.gameObject.layer;
+            return gameObject.layer;
+        }
     }
 
     static void SetHover(ref MenuButton current, MenuButton next)
