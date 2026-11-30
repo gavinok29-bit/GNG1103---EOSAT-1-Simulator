@@ -110,6 +110,7 @@ public class ColourBlindFilter : MonoBehaviour
         foreach (Camera cam in Camera.allCameras)
         {
             if (cam == null || cam.cameraType != CameraType.Game) continue;
+            if (PassthroughView.IsPassthroughCamera(cam)) continue;   // post-processing would make its see-through background opaque
             var data = cam.GetUniversalAdditionalCameraData();
             if (cam.targetTexture != null && cam != VideoCamera)
             {

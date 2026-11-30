@@ -23,6 +23,9 @@ using TrackedPoseDriver = UnityEngine.InputSystem.XR.TrackedPoseDriver;
 //  Esc / menu button on a sub-page goes back one page; on the first page it resumes.
 //  While open it follows you (walk and turn, it stays in front of you) and is drawn on top of
 //  everything, so it never sinks into the desk, a wall or a panel.
+//  AR view: in the headset, opening the menu swaps the simulation for the real room around you
+//  (Meta Quest passthrough, see PassthroughView), with the menu still in front of you. Without
+//  passthrough (desktop, or Quest Link with it switched off) it opens over the simulation.
 //  While open, a recorded file is paused and the time controls (PlaybackController) are off.
 //  Live data keeps running: the simulator owns time.
 //
@@ -55,6 +58,7 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
 
     Transform ui;
     GameObject pointerGo;
+    PassthroughView passthrough;
     readonly Dictionary<Page, GameObject> pages = new Dictionary<Page, GameObject>();
     readonly List<Material> materials = new List<Material>();
     TextMeshPro mainTitle, mainNote, mainHint, settingsTitle, settingsNote, settingsHint, keysText;
@@ -113,6 +117,7 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         playback = FindAnyObjectByType<PlaybackController>();
         if (playback != null && !string.IsNullOrEmpty(playback.introScene)) introScene = playback.introScene;
 
+        passthrough = gameObject.AddComponent<PassthroughView>();
         BuildUi();
         BuildPointer();
         ui.gameObject.SetActive(false);
@@ -125,9 +130,17 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         if (!open || ui == null) return;
         Follow();
         DrawOnTop();
-        // In the mission control room only the room's layer is drawn and clicked, so everything
-        // in the menu (including the buttons' skins, built when they first show) goes on it.
-        if (LaunchSettings.MissionControlMode) SetLayer(ui, MissionControl.Layer);
+        // Everything in the menu (including the buttons' skins, built when they first show) goes on
+        // the layer the camera in use draws. The lasers follow it (MenuPointer.exclusiveRoot).
+        SetLayer(ui, MenuLayer());
+    }
+
+    // The AR view's camera draws only its own layer; the mission control room's camera only the
+    // room's layer; otherwise the default layer.
+    int MenuLayer()
+    {
+        if (passthrough != null && passthrough.IsOn) return PassthroughView.Layer;
+        return LaunchSettings.MissionControlMode ? MissionControl.Layer : 0;
     }
 
     static void SetLayer(Transform t, int layer)
@@ -157,7 +170,8 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         if (playback != null) { playbackWasEnabled = playback.enabled; playback.enabled = false; }
         keysShowVr = XRSettings.isDeviceActive;
         Place();
-        if (LaunchSettings.MissionControlMode) SetLayer(ui, MissionControl.Layer);
+        if (passthrough != null) passthrough.Begin(ViewCamera());   // the real room behind the menu, when the headset can
+        SetLayer(ui, MenuLayer());
         ui.gameObject.SetActive(true);
         if (pointerGo != null) pointerGo.SetActive(true);
         SetLaserTarget(ui);
@@ -168,6 +182,7 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
     {
         if (!open) return;
         open = false;
+        if (passthrough != null) passthrough.End();               // back to the simulation
         ui.gameObject.SetActive(false);
         if (pointerGo != null) pointerGo.SetActive(false);
         SetLaserTarget(null);
@@ -386,6 +401,7 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         mp.viewCamera = cam;
         mp.leftController = left;
         mp.rightController = right;
+        mp.followViewRig = true;                             // onboard view: lasers start at your hands, not a head-height away
     }
 
     Transform MakeController(string name, string hand)

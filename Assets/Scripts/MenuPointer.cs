@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.XR;
@@ -11,11 +12,16 @@ using TrackedPoseDriver = UnityEngine.InputSystem.XR.TrackedPoseDriver;
 //  Desktop (no headset): the mouse pointer; left click to press.
 //  It uses ordinary physics raycasts against the buttons' box colliders, so it doesn't
 //  need an EventSystem or XR interactors.
+//  While a menu that is drawn over everything is open (exclusiveRoot, the pause menu), the
+//  laser only tests that menu's own colliders, stops on its panel, and is drawn over it too,
+//  on its layer (so the AR view's camera sees it).
 //  Put this on the XR Origin (the setup menu does that).
 // =====================================================================================
 
 public class MenuPointer : MonoBehaviour
 {
+    const int OnTopOrder = 30;                // over the pause menu's cards (18), buttons (19) and text (20)
+
     public Camera viewCamera;                 // the head camera
     public Transform leftController;          // found automatically if empty
     public Transform rightController;
@@ -29,6 +35,9 @@ public class MenuPointer : MonoBehaviour
     public LayerMask raycastMask = ~0;
     [Tooltip("While set (the pause menu is open), the laser only hits things inside this object and stops on it.")]
     public Transform exclusiveRoot;
+    [Tooltip("The controllers are in VRViewRig's tracking space (the pause menu's pointer). In the onboard view the " +
+             "camera ignores head movement, so the head's position comes off the controllers too, like the other lasers.")]
+    public bool followViewRig;
 
     class Hand
     {
@@ -37,12 +46,13 @@ public class MenuPointer : MonoBehaviour
         public InputAction aimPos, aimRot;     // OpenXR "pointer" (aim) pose, if the controller has one
         public LineRenderer line;
         public Transform dot;
+        public MeshRenderer dotRenderer;
         public MenuButton hover;
     }
 
     Hand left, right;
     MenuButton mouseHover;
-    Material laserMat;
+    Material laserMat, laserOnTopMat;
 
     void Awake()
     {
@@ -50,6 +60,9 @@ public class MenuPointer : MonoBehaviour
         if (leftController == null || rightController == null) FindControllers();
 
         laserMat = new Material(Shader.Find("Sprites/Default"));
+        // Same trick as the pause menu itself: a UI material that ignores depth, so nothing hides the beam.
+        laserOnTopMat = new Material(UnityEngine.UI.Graphic.defaultGraphicMaterial) { name = "Menu Laser (on top)" };
+        laserOnTopMat.SetInt("unity_GUIZTestMode", (int)UnityEngine.Rendering.CompareFunction.Always);
         left = MakeHand(leftController, "LeftHand");
         right = MakeHand(rightController, "RightHand");
     }
@@ -110,6 +123,7 @@ public class MenuPointer : MonoBehaviour
         mr.sharedMaterial = laserMat;
         mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         h.dot = dot.transform;
+        h.dotRenderer = mr;
         return h;
     }
 
@@ -118,6 +132,7 @@ public class MenuPointer : MonoBehaviour
         foreach (Hand h in new[] { left, right })
             if (h != null) { h.trigger.Dispose(); h.aimPos.Dispose(); h.aimRot.Dispose(); }
         if (laserMat != null) Destroy(laserMat);
+        if (laserOnTopMat != null) Destroy(laserOnTopMat);
     }
 
     void Update()
@@ -135,20 +150,24 @@ public class MenuPointer : MonoBehaviour
         h.line.enabled = active;
         h.dot.gameObject.SetActive(false);
         if (!active) { SetHover(ref h.hover, null); return; }
+        Style(h);
 
         // Prefer the controller's aim pose (made for pointing); fall back to the grip pose.
         Vector3 pos = h.t.position;
         Quaternion rot = h.t.rotation;
         Transform space = h.t.parent;          // tracking space (Camera Offset)
-        if (space != null && h.aimRot.activeControl != null && h.aimPos.activeControl != null)
+        if (space != null)
         {
-            pos = space.TransformPoint(h.aimPos.ReadValue<Vector3>());
-            rot = space.rotation * h.aimRot.ReadValue<Quaternion>();
+            bool aim = h.aimRot.activeControl != null && h.aimPos.activeControl != null;
+            Vector3 local = aim ? h.aimPos.ReadValue<Vector3>() : h.t.localPosition;
+            if (followViewRig) local = VRViewRig.HandPoint(local);
+            pos = space.TransformPoint(local);
+            rot = space.rotation * (aim ? h.aimRot.ReadValue<Quaternion>() : h.t.localRotation);
         }
         rot *= Quaternion.Euler(laserPitch, 0f, 0f);
         Ray ray = new Ray(pos, rot * Vector3.forward);
         MenuButton hit = null;
-        Vector3 end = ray.origin + ray.direction * maxDistance;
+        Vector3 end = ray.origin + ray.direction * MissLength(ray);
         RaycastHit info;
         if (FirstHit(ray, maxDistance, out info, out hit))
         {
@@ -167,6 +186,33 @@ public class MenuPointer : MonoBehaviour
         if (hit != null && h.trigger.WasPressedThisFrame()) hit.Click();
     }
 
+    // With an always-on-top menu open (exclusiveRoot) the beam and its dot are drawn over it, on its layer;
+    // drawn normally, the menu covers the end of the beam and the dot, so the beam seems to go through it.
+    void Style(Hand h)
+    {
+        bool onTop = exclusiveRoot != null;
+        Material m = onTop ? laserOnTopMat : laserMat;
+        if (h.line.sharedMaterial != m)
+        {
+            h.line.sharedMaterial = m;
+            h.dotRenderer.sharedMaterial = m;
+            h.line.sortingOrder = h.dotRenderer.sortingOrder = onTop ? OnTopOrder : 0;
+        }
+        int layer = onTop ? exclusiveRoot.gameObject.layer : gameObject.layer;
+        if (h.line.gameObject.layer != layer) h.line.gameObject.layer = h.dot.gameObject.layer = layer;
+    }
+
+    // How far the beam reaches when it hits nothing. With an always-on-top menu open it stops at the
+    // menu's plane: past that it would be behind the menu, yet still drawn over it.
+    float MissLength(Ray ray)
+    {
+        if (exclusiveRoot == null) return maxDistance;
+        float d;
+        var plane = new Plane(exclusiveRoot.forward, exclusiveRoot.position);
+        if (plane.Raycast(ray, out d) && d > 0f) return Mathf.Min(d, maxDistance);
+        return Mathf.Min(1f, maxDistance);
+    }
+
     void UpdateMouse(bool active)
     {
         Mouse m = Mouse.current;
@@ -183,9 +229,11 @@ public class MenuPointer : MonoBehaviour
     // The nearest button along the ray. Solid room parts (walls, monitor frames) don't block it,
     // since the buttons sit on them; with no button, the nearest surface (for the laser's end).
     readonly RaycastHit[] hits = new RaycastHit[32];
+    readonly List<Collider> menuColliders = new List<Collider>();
 
     bool FirstHit(Ray ray, float distance, out RaycastHit info, out MenuButton button)
     {
+        if (exclusiveRoot != null) return FirstMenuHit(ray, distance, out info, out button);
         info = default(RaycastHit);
         button = null;
         int n = Physics.RaycastNonAlloc(ray, hits, distance, raycastMask, QueryTriggerInteraction.Collide);
@@ -194,10 +242,32 @@ public class MenuPointer : MonoBehaviour
         RaycastHit nearest = default(RaycastHit);
         for (int i = 0; i < n; i++)
         {
-            if (exclusiveRoot != null && !hits[i].transform.IsChildOf(exclusiveRoot)) continue;   // only the open menu
             if (hits[i].distance < bestAny) { bestAny = hits[i].distance; nearest = hits[i]; any = true; }
             MenuButton b = hits[i].collider.GetComponentInParent<MenuButton>();
             if (b != null && hits[i].distance < bestButton) { bestButton = hits[i].distance; button = b; info = hits[i]; }
+        }
+        if (button == null && any) info = nearest;
+        return any;
+    }
+
+    // Only the open menu: test its own colliders (buttons and the panel's Laser Stop) one by one. A scene
+    // raycast returns at most 32 hits in no particular order, so the satellite, the info panels or the
+    // room along the ray could push the menu out of the list; this way nothing else counts, whatever
+    // layer the menu is on (the AR view moves it to its own).
+    bool FirstMenuHit(Ray ray, float distance, out RaycastHit info, out MenuButton button)
+    {
+        info = default(RaycastHit);
+        button = null;
+        exclusiveRoot.GetComponentsInChildren(false, menuColliders);
+        float bestButton = float.MaxValue, bestAny = float.MaxValue;
+        bool any = false;
+        RaycastHit nearest = default(RaycastHit), hit;
+        foreach (Collider c in menuColliders)
+        {
+            if (!c.enabled || !c.Raycast(ray, out hit, distance)) continue;
+            if (hit.distance < bestAny) { bestAny = hit.distance; nearest = hit; any = true; }
+            MenuButton b = c.GetComponentInParent<MenuButton>();
+            if (b != null && hit.distance < bestButton) { bestButton = hit.distance; button = b; info = hit; }
         }
         if (button == null && any) info = nearest;
         return any;
