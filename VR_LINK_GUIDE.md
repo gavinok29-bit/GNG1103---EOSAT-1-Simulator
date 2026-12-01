@@ -15,7 +15,7 @@ vr_stub.py or smo-simulator  ──TCP 8100, one JSON line per frame──►  V
 
 - The Unity project `GNG1103_F2026/Unity Project/GNG1103`
 - Python 3.8 or newer, to run `vr_stub.py` (it uses only the standard library, so there is nothing to `pip install`)
-- The kit files in `GNG1103_F2026/GNG1103_F2026/`: `vr_stub.py`, `vr_client_example.py`, `sample_vr_frames.ndjson`
+- The kit files in `vr_server/` in this repo (also in `GNG1103_F2026/GNG1103_F2026/`): `vr_stub.py` (ICD issue 2: state on 8100, power on 8102, requests on 8104), `vr_test.py`, `vr_client_example.py`, `sample_vr_frames.ndjson`, `sample_vr_power.ndjson`
 - For the headset: the laptop and the headset on the **same Wi-Fi network**
 
 ---
@@ -50,7 +50,7 @@ Use this to check the scene before you touch the network.
 
 ## Part C: Go live against the stub on the same PC
 
-1. **Start the stub.** Open a terminal in `GNG1103_F2026/GNG1103_F2026/` and run:
+1. **Start the stub.** Open a terminal in `vr_server/` (in this repo) and run:
    ```
    python vr_stub.py
    ```
