@@ -23,9 +23,10 @@ using TrackedPoseDriver = UnityEngine.InputSystem.XR.TrackedPoseDriver;
 //  Esc / menu button on a sub-page goes back one page; on the first page it resumes.
 //  While open it follows you (walk and turn, it stays in front of you) and is drawn on top of
 //  everything, so it never sinks into the desk, a wall or a panel.
-//  AR view: in the headset, opening the menu swaps the simulation for the real room around you
-//  (Meta Quest passthrough, see PassthroughView), with the menu still in front of you. Without
-//  passthrough (desktop, or Quest Link with it switched off) it opens over the simulation.
+//  AR view: in the headset, opening the menu swaps the simulation (or the mission control room)
+//  for the real room around you (Meta Quest passthrough, see PassthroughView), with the menu still
+//  in front of you. Without passthrough (desktop, or Quest Link with it switched off) it opens over
+//  the simulation or the room.
 //  While open, a recorded file is paused and the time controls (PlaybackController) are off.
 //  Live data keeps running: the simulator owns time.
 //

@@ -7,8 +7,9 @@ using UnityEngine.XR.ARSubsystems;
 using UnityEngine.XR.Management;
 
 // =====================================================================================
-//  PassthroughView — the pause menu's AR view. While the pause menu is open in the headset,
-//  the simulation disappears and you see the room around you through the headset's cameras
+//  PassthroughView — the pause menu's AR view. While the pause menu is open in the headset (in
+//  the simulator scene or the mission control room), the simulation or the room disappears and
+//  you see the real room around you through the headset's cameras
 //  (Meta Quest passthrough), with the menu and your lasers floating in front of you.
 //
 //  How: a second camera sits on your head and draws only the menu's layer (Layer) on a
@@ -68,7 +69,8 @@ public class PassthroughView : MonoBehaviour
     public bool Begin(Camera headCamera)
     {
         if (on) return true;
-        if (!useWhenPaused || headCamera == null || !Available) return false;
+        if (!useWhenPaused || headCamera == null) return false;
+        if (!Available) { ExplainUnavailable(); return false; }
         if (cam == null || head != headCamera) Build(headCamera);
 
         headWasEnabled = head.enabled;
@@ -101,6 +103,22 @@ public class PassthroughView : MonoBehaviour
         }
     }
 
+    // In the headset without passthrough, say why once (the OpenXR feature turns itself off silently).
+    static bool explained;
+    static void ExplainUnavailable()
+    {
+        if (explained || !XRSettings.isDeviceActive) return;
+        explained = true;
+        if (!UnityEngine.XR.OpenXR.OpenXRRuntime.IsExtensionEnabled("XR_FB_passthrough"))
+            Debug.LogWarning("PassthroughView: the OpenXR runtime (" + UnityEngine.XR.OpenXR.OpenXRRuntime.name + ") doesn't offer passthrough " +
+                             "(XR_FB_passthrough), so the pause menu opens over the simulation. Over Quest Link: in the Meta Quest Link PC app, " +
+                             "Settings > Beta (or Developer), turn on 'Developer runtime features' and 'Passthrough over Meta Quest Link', " +
+                             "then stop and start Play mode (or restart the game).");
+        else
+            Debug.LogWarning("PassthroughView: passthrough is offered by the runtime but no camera subsystem was created. Check that " +
+                             "'Meta Quest: Camera (Passthrough)' and 'Meta Quest: Session' are on under Project Settings > XR Plug-in Management > OpenXR (Windows tab).");
+    }
+
     void OnDisable() { End(); }
 
     void OnDestroy()
@@ -127,8 +145,7 @@ public class PassthroughView : MonoBehaviour
         cam.farClipPlane = head.farClipPlane;
         cam.depth = head.depth;
         cam.allowHDR = false;
-        cam.allowMSAA = head.allowMSAA;
-        cam.stereoTargetEye = StereoTargetEyeMask.Both;
+        cam.allowMSAA = head.allowMSAA;      // renders to both eyes by default (setting stereoTargetEye under URP only logs a warning)
 
         UniversalAdditionalCameraData data = cam.GetUniversalAdditionalCameraData();
         data.renderPostProcessing = false;

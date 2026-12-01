@@ -582,7 +582,7 @@ public class MissionControl : MonoBehaviour, IMenuHandler
     // where the simulator hides it too. The window's orbit path and satellite marker are only in the window.
     static int MaskFor(VRViewRig.View v)
     {
-        int m = ~((1 << Layer) | (1 << 5) | (1 << PlayerAvatar.AvatarLayer) | (1 << OrbitPathView.Layer));   // never the room or your avatar
+        int m = ~((1 << Layer) | (1 << 5) | (1 << PlayerAvatar.AvatarLayer) | (1 << OrbitPathView.Layer) | (1 << PassthroughView.Layer));   // never the room, your avatar or the pause menu's AR view
         switch (v)
         {
             case VRViewRig.View.Orbit: return m & ~(1 << OverlayLayer);
@@ -674,7 +674,7 @@ public class MissionControl : MonoBehaviour, IMenuHandler
         else c.fieldOfView = 60f;
         c.nearClipPlane = 0.05f;
         c.farClipPlane = 20000f;              // the Sun is ~2000 units out
-        c.cullingMask = ~((1 << Layer) | (1 << 5) | (1 << PlayerAvatar.AvatarLayer));   // not the room, not head-locked UI, not your avatar
+        c.cullingMask = ~((1 << Layer) | (1 << 5) | (1 << PlayerAvatar.AvatarLayer) | (1 << PassthroughView.Layer));   // not the room, not head-locked UI, not your avatar, not the pause menu in its AR view
         var rt = new RenderTexture(w, h, 24) { name = name, antiAliasing = 2 };
         rt.Create();
         owned.Add(rt);
