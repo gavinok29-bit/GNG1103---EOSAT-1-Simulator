@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/3038ffec-f0ca-493c-8316-e2408a6aac63
 
 ## Getting started
 
-1. Clone the repo: `git clone https://github.com/gavinok29-bit/GNG1103.git`
+1. Clone the repo: `git clone https://github.com/gavinok29-bit/GNG1103-EOSAT-1-Simulator.git`
 2. In Unity Hub, click **Add > Add project from disk** and select the cloned folder.
 3. Open the project. The first import rebuilds the `Library/` folder, which can take a few minutes.
 4. Open `Assets/StartingScreen.unity` to start from the main menu. `Assets/Scenes/SampleScene.unity` is the scene listed in Build Settings.
