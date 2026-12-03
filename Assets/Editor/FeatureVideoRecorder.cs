@@ -6,6 +6,7 @@ using UnityEngine;
 
 // =====================================================================================
 //  Tools > EOSAT-1 > Record Feature Video
+//  Tools > EOSAT-1 > Record Mission Control Demo (45 s)  ->  Recordings/EOSAT1_Mission_Control_Demo.mp4
 //
 //  Opens the start screen, enters Play mode and lets FeatureVideoDirector play its ~2 minute
 //  tour. Every frame goes into an H.264 MP4 (Unity's built-in encoder, no packages needed):
@@ -18,6 +19,8 @@ using UnityEngine;
 public static class FeatureVideoRecorder
 {
     const string Flag = "EOSAT_RecordFeatureVideo";
+    const string DemoFlag = "EOSAT_RecordMissionControlDemo";
+    const string TrailerFlag = "EOSAT_RecordTrailer";
     const string StartScene = "Assets/StartingScreen.unity";
 
     static MediaEncoder encoder;
@@ -29,13 +32,33 @@ public static class FeatureVideoRecorder
         get { return Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Recordings", "EOSAT1_Feature_Video.mp4")); }
     }
 
+    /// <summary>Where Tools > EOSAT-1 > Record Mission Control Demo saves its 45 s video.</summary>
+    public static string DemoOutputPath
+    {
+        get { return Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Recordings", "EOSAT1_Mission_Control_Demo.mp4")); }
+    }
+
+    /// <summary>Where Tools > EOSAT-1 > Record Trailer saves the 3 minute showcase trailer.</summary>
+    public static string TrailerOutputPath
+    {
+        get { return Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Recordings", "EOSAT1_Trailer.mp4")); }
+    }
+
     static FeatureVideoRecorder()
     {
         EditorApplication.playModeStateChanged += OnPlayMode;
     }
 
     [MenuItem("Tools/EOSAT-1/Record Feature Video")]
-    public static void Record()
+    public static void Record() { StartRecording(false); }
+
+    [MenuItem("Tools/EOSAT-1/Record Mission Control Demo (45 s)")]
+    public static void RecordMissionControlDemo() { StartRecording(true); }
+
+    [MenuItem("Tools/EOSAT-1/Record Trailer (3 min)")]
+    public static void RecordTrailer() { StartRecording(false, true); }
+
+    static void StartRecording(bool demo, bool trailer = false)
     {
         if (EditorApplication.isPlaying)
         {
@@ -45,6 +68,8 @@ public static class FeatureVideoRecorder
         if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
         EditorSceneManager.OpenScene(StartScene);
         SessionState.SetBool(Flag, true);
+        SessionState.SetBool(DemoFlag, demo);
+        SessionState.SetBool(TrailerFlag, trailer);
         EditorApplication.isPlaying = true;
     }
 
@@ -53,7 +78,9 @@ public static class FeatureVideoRecorder
         if (state == PlayModeStateChange.EnteredPlayMode && SessionState.GetBool(Flag, false))
         {
             SessionState.SetBool(Flag, false);
-            Begin();
+            Begin(SessionState.GetBool(DemoFlag, false), SessionState.GetBool(TrailerFlag, false));
+            SessionState.SetBool(DemoFlag, false);
+            SessionState.SetBool(TrailerFlag, false);
         }
         else if (state == PlayModeStateChange.ExitingPlayMode)
         {
@@ -61,9 +88,11 @@ public static class FeatureVideoRecorder
         }
     }
 
-    static void Begin()
+    static void Begin(bool demo, bool trailer)
     {
-        outPath = OutputPath;
+        outPath = trailer ? TrailerOutputPath : demo ? DemoOutputPath : OutputPath;
+        FeatureVideoDirector.MissionControlDemo = demo;
+        FeatureVideoDirector.Trailer = trailer;
         Directory.CreateDirectory(Path.GetDirectoryName(outPath));
         if (File.Exists(outPath)) File.Delete(outPath);
 

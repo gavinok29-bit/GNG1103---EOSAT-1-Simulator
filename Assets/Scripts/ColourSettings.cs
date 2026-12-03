@@ -1,12 +1,16 @@
 using UnityEngine;
 
 // =====================================================================================
-//  ColourSettings / Palette — colour-blind friendly mode.
+//  ColourSettings / Palette — colour-blind modes.
 //
-//  Pause menu > SETTINGS > COLOURS switches between STANDARD and COLOUR-BLIND SAFE (remembered
-//  between runs, like the language). Colour-blind safe uses the Okabe-Ito palette, which stays
-//  distinguishable for red-green (protanopia, deuteranopia) and blue-yellow (tritanopia)
-//  colour blindness, lightened a little so it reads on the dark panels:
+//  SETTINGS > COLOURS (pause menu or intro screen) cycles STANDARD -> DEUTERANOPE -> PROTANOPE ->
+//  TRITANOPE (remembered between runs, like the language). Each mode does two things:
+//   * ColourBlindFilter recolours the whole view (every scene, the world and the menus) for that
+//     type, the way Fortnite's colour-blind modes do: colours that type can't tell apart are
+//     shifted into ones it can (daltonization, see ColourBlindFilter).
+//   * The labelled colours (arrows, warnings, ground track) switch to the Okabe-Ito palette, which
+//     stays distinguishable for red-green (protanopia, deuteranopia) and blue-yellow (tritanopia)
+//     colour blindness, lightened a little so it reads on the dark panels:
 //
 //      Sun yellow · Earth sky blue · velocity reddish purple · ground station / good bluish green
 //      imager orange · +X vermillion · warnings vermillion · sunlit track orange · eclipse blue
@@ -19,34 +23,62 @@ using UnityEngine;
 
 public static class ColourSettings
 {
+    public enum Mode { Standard, Deuteranope, Protanope, Tritanope }
+
     public static event System.Action Changed;
     /// <summary>Goes up by one at each change, so things can redraw when it differs.</summary>
     public static int Version { get; private set; }
 
-    const string PrefKey = "EOSAT_ColourBlind";
-    static bool colourBlind, loaded;
+    const string PrefKey = "EOSAT_ColourMode";
+    const string OldPrefKey = "EOSAT_ColourBlind";   // the old on/off setting: on becomes Deuteranope
+    static Mode mode;
+    static bool loaded;
 
-    public static bool ColourBlind
+    public static Mode Current
     {
-        get { Load(); return colourBlind; }
+        get { Load(); return mode; }
         set
         {
             Load();
-            if (colourBlind == value) return;
-            colourBlind = value;
+            if (mode == value) return;
+            mode = value;
             Version++;
-            try { PlayerPrefs.SetInt(PrefKey, value ? 1 : 0); PlayerPrefs.Save(); } catch { }
+            try { PlayerPrefs.SetInt(PrefKey, (int)value); PlayerPrefs.Save(); } catch { }
             if (Changed != null) Changed();
         }
     }
 
-    public static void Toggle() { ColourBlind = !ColourBlind; }
+    /// <summary>Any colour-blind mode: the labelled colours use the Okabe-Ito palette.</summary>
+    public static bool ColourBlind { get { return Current != Mode.Standard; } }
+
+    /// <summary>Next mode: Standard -> Deuteranope -> Protanope -> Tritanope -> Standard.</summary>
+    public static void Toggle() { Current = (Mode)(((int)Current + 1) % 4); }
+
+    /// <summary>The COLOURS button's text for the current mode.</summary>
+    public static string LabelKey
+    {
+        get
+        {
+            switch (Current)
+            {
+                case Mode.Deuteranope: return "pause_colour_deut";
+                case Mode.Protanope: return "pause_colour_prot";
+                case Mode.Tritanope: return "pause_colour_trit";
+                default: return "pause_colour_std";
+            }
+        }
+    }
 
     static void Load()
     {
         if (loaded) return;
         loaded = true;
-        try { colourBlind = PlayerPrefs.GetInt(PrefKey, 0) == 1; } catch { colourBlind = false; }
+        try
+        {
+            if (PlayerPrefs.HasKey(PrefKey)) mode = (Mode)Mathf.Clamp(PlayerPrefs.GetInt(PrefKey, 0), 0, 3);
+            else mode = PlayerPrefs.GetInt(OldPrefKey, 0) == 1 ? Mode.Deuteranope : Mode.Standard;
+        }
+        catch { mode = Mode.Standard; }
     }
 }
 

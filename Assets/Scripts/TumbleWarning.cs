@@ -23,8 +23,9 @@ using UnityEngine.UI;
 //  How the card stays sharp while the rest is blurred: the card is an opaque quad 1.2 m
 //  in front of your eyes, and the blur only starts at 2.5 m, so only things behind it blur.
 //  Needs post-processing on the camera (this script turns it on for the camera it uses).
-//  While the pause menu is open the card slides back behind it (2.2 m, still inside the sharp
-//  zone), so the menu is drawn on top.
+//  While the pause menu or the "press A to start" card (StartPrompt) is open, the warning card
+//  hides and the depth-of-field blur is off, so the menu is on top and sharp; the strong world
+//  blur stays, so the background is still blurred.
 // =====================================================================================
 
 [DefaultExecutionOrder(120)]
@@ -60,14 +61,13 @@ public class TumbleWarning : MonoBehaviour
     [Header("Card")]
     public float cardDistance = 1.2f;       // metres in front of the eyes
     public Vector2 cardSize = new Vector2(0.90f, 0.42f);
-    public float behindMenuGap = 0.4f;      // metres behind the pause menu while it is open
 
     [Header("Antenna jammed alert (one flash)")]
     public bool alertOnAntennaJam = true;
     public float jamAlertSeconds = 3f;
     float jamUntil = -1f;
 
-    float weight, behindMenu;
+    float weight;
     Camera cam;
     Volume volume;
     VolumeProfile profile;
@@ -260,10 +260,15 @@ public class TumbleWarning : MonoBehaviour
         TumbleBlurFeature.Strength = blurBackground ? weight * strongBlur : 0f;
         TumbleBlurFeature.StartMetres = blurStart;
         TumbleBlurFeature.EndMetres = blurEnd;
-        dof.active = blurBackground && !jamShown;    // no blur for the jam alert
+        // The pause menu and the "press A to start" card go on top: the warning card steps aside
+        // while one is open, and so does the depth-of-field blur (it would blur them too; the strong
+        // world blur above runs before them, so the background stays blurred).
+        PauseMenu pm = PauseMenu.Instance;
+        bool overlayOpen = (pm != null && pm.IsOpen) || StartPrompt.IsOpen;
+        dof.active = blurBackground && !jamShown && !overlayOpen;    // no blur for the jam alert
         vignette.active = redVignette;
 
-        bool show = shown > 0.01f;
+        bool show = shown > 0.01f && !overlayOpen;
         if (card.gameObject.activeSelf != show) card.gameObject.SetActive(show);
         if (!show) return;
 
@@ -279,17 +284,8 @@ public class TumbleWarning : MonoBehaviour
         title.color = Color.white;
         vignette.intensity.value = Mathf.Lerp(vignetteLow, vignetteHigh, pulse);
         tint.colorFilter.value = Color.Lerp(Color.white, new Color(1f, 0.72f, 0.72f, 1f), 0.2f + 0.15f * k);
-        // While the pause menu is open, slide the card back behind it (and scale it up by the
-        // same ratio so it looks the same size) so the menu draws on top.
-        PauseMenu pm = PauseMenu.Instance;
-        bool menuOpen = pm != null && pm.IsOpen;
-        behindMenu = Mathf.MoveTowards(behindMenu, menuOpen ? 1f : 0f, step);
-        float camScale = Mathf.Max(1e-6f, cam.transform.lossyScale.z);
-        float nearDist = cardDistance;                                   // camera-local
-        float farDist = pm != null ? (pm.distance + behindMenuGap) / camScale : cardDistance;
-        float dist = Mathf.Lerp(nearDist, Mathf.Max(nearDist, farDist), behindMenu);
-        card.localPosition = new Vector3(0f, -0.04f * dist / cardDistance, dist);
-        card.localScale = Vector3.one * Mathf.Lerp(0.85f, 1f, shown) * (dist / cardDistance);
+        card.localPosition = new Vector3(0f, -0.04f, cardDistance);
+        card.localScale = Vector3.one * Mathf.Lerp(0.85f, 1f, shown);
 
         if (jamShown)
         {

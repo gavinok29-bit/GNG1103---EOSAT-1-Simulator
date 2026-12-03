@@ -352,7 +352,7 @@ public class SatelliteInfoPanel : MonoBehaviour
         bgImage.color = background;
         Color edge = accent; edge.a = 0.85f;
         bool sciFi = LeanSkin.SciFi;
-        bool cut = titleKey == "panel_map" && LeanSkin.SciFiCut;   // GROUND TRACK: the cut-corner panel
+        bool cut = LeanSkin.SciFiCut;                     // every panel: the cut-corner frame (like GROUND TRACK)
         if (sciFi)
         {
             // SCI FI UI Elements look: dark fill inside the frame, frame in the panel's colour (refreshed in Refresh)
@@ -411,7 +411,7 @@ public class SatelliteInfoPanel : MonoBehaviour
     }
 
     /// <summary>Space the sci-fi frame takes on each side (left, right, top, bottom; canvas pixels); zero for the Lean GUI look.</summary>
-    static Vector4 Insets(Vector2 pixels, bool cut = false)
+    static Vector4 Insets(Vector2 pixels, bool cut = true)
     {
         if (!LeanSkin.SciFi) return Vector4.zero;
         return cut && LeanSkin.SciFiCut ? LeanSkin.SciFiCutInsets(pixels) : LeanSkin.SciFiInsets(pixels);
@@ -699,13 +699,13 @@ public class SatelliteInfoPanel : MonoBehaviour
         Transform space = cam.transform.parent;
         if (space == null || h.pos.activeControl == null || h.rot.activeControl == null) return false;
 
-        pos = space.TransformPoint(h.pos.ReadValue<Vector3>());
+        pos = space.TransformPoint(VRViewRig.HandPoint(h.pos.ReadValue<Vector3>()));
         rot = space.rotation * h.rot.ReadValue<Quaternion>();
         Vector3 aimPos = pos;
         Quaternion aimRot = rot;
         if (h.aimPos.activeControl != null && h.aimRot.activeControl != null)
         {
-            aimPos = space.TransformPoint(h.aimPos.ReadValue<Vector3>());
+            aimPos = space.TransformPoint(VRViewRig.HandPoint(h.aimPos.ReadValue<Vector3>()));
             aimRot = space.rotation * h.aimRot.ReadValue<Quaternion>();
         }
         ray = new Ray(aimPos, aimRot * Vector3.forward);
@@ -813,6 +813,14 @@ public class SatelliteInfoPanel : MonoBehaviour
 
     public void Unfreeze() { FreezeFacing = false; }
 
+    /// <summary>The trailer recorder: move panel i to a world position, as a controller grab would.</summary>
+    public void VideoMove(int i, Vector3 worldPos, Camera cam)
+    {
+        Panel p = ByIndex(i);
+        if (p == null || cam == null || group == null) return;
+        MovePanel(p, worldPos, cam, false);
+    }
+
     public RectTransform GetPanelRect(int i)
     {
         Panel p = ByIndex(i);
@@ -837,9 +845,11 @@ public class SatelliteInfoPanel : MonoBehaviour
         bool tour = TutorialController.Instance != null;
         if (p.owner != null)
         {
-            p.text.textWrappingMode = p.owner.wrapLongLines && !tour && p.index != 3   // the map's header is one line above the map
+            // the tour highlights whole rows, so it needs one row per line, except on the power panel (shown whole)
+            bool rows = tour && p.index != 4;
+            p.text.textWrappingMode = p.owner.wrapLongLines && !rows && p.index != 3   // the map's header is one line above the map
                 ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
-            p.text.fontSizeMin = tour ? 8f : p.owner.textSizeMin * (LeanSkin.SciFi ? 0.8f : 1f);   // the sci-fi frame leaves a little less room
+            p.text.fontSizeMin = rows ? 8f : p.owner.textSizeMin * (LeanSkin.SciFi ? 0.8f : 1f);   // the sci-fi frame leaves a little less room
         }
         Color accent = Palette.PanelAccent(p.index, p.accent);   // standard or colour-blind safe
         if (p.bar != null) p.bar.color = accent;

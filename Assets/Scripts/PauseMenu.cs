@@ -23,6 +23,10 @@ using TrackedPoseDriver = UnityEngine.InputSystem.XR.TrackedPoseDriver;
 //  Esc / menu button on a sub-page goes back one page; on the first page it resumes.
 //  While open it follows you (walk and turn, it stays in front of you) and is drawn on top of
 //  everything, so it never sinks into the desk, a wall or a panel.
+//  AR view: in the headset, opening the menu swaps the simulation (or the mission control room)
+//  for the real room around you (Meta Quest passthrough, see PassthroughView), with the menu still
+//  in front of you. Without passthrough (desktop, or Quest Link with it switched off) it opens over
+//  the simulation or the room.
 //  While open, the simulation is hidden and you see the real world around the menu, like AR
 //  (PassthroughView): the headset's passthrough cameras, or the webcam on desktop. Turn it off
 //  with "AR While Paused" on this component.
@@ -42,8 +46,8 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
     public static PauseMenu Instance { get; private set; }
 
     public string introScene = "StartingScreen";
-    public float distance = 1.8f;             // metres in front of the eyes
-    public float drop = 0.12f;                // a little below eye level
+    public float distance = 2.5f;             // metres in front of the eyes
+    public float drop = 0.15f;                // a little below eye level
     public Color frameColor = new Color(0.35f, 0.75f, 1f, 1f);
     public Color cardColor = new Color(0.03f, 0.06f, 0.11f, 1f);
     public Color titleColor = new Color(1f, 0.82f, 0.2f, 1f);
@@ -62,6 +66,7 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
 
     Transform ui;
     GameObject pointerGo;
+    PassthroughView passthrough;
     readonly Dictionary<Page, GameObject> pages = new Dictionary<Page, GameObject>();
     readonly List<Material> materials = new List<Material>();
     TextMeshPro mainTitle, mainNote, mainHint, settingsTitle, settingsNote, settingsHint, keysText;
@@ -126,6 +131,7 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         playback = FindAnyObjectByType<PlaybackController>();
         if (playback != null && !string.IsNullOrEmpty(playback.introScene)) introScene = playback.introScene;
 
+        passthrough = gameObject.AddComponent<PassthroughView>();
         BuildUi();
         BuildPointer();
         ui.gameObject.SetActive(false);
@@ -193,6 +199,7 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         ExitAr();
         ui.gameObject.SetActive(false);
         if (pointerGo != null) pointerGo.SetActive(false);
+        SetLaserTarget(null);
         if (link != null && link.IsFilePlayback) link.SetPaused(wasPaused);
         if (playback != null) playback.enabled = playbackWasEnabled;
     }
@@ -237,23 +244,20 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         SceneManager.LoadSceneAsync(introScene);
     }
 
-    // Same as the TUTORIAL button on the intro screen: reload this scene in tour mode.
+    // Same as the TUTORIAL button on the intro screen: the tour runs on the intro screen's platform,
+    // so go back there and start it as soon as it opens.
     void StartTutorial()
     {
-        leaving = true;
-        LaunchSettings.TutorialMode = true;
-        LaunchSettings.MarkChosen();
-        SetLabel(bTutorial, Loc.T("menu_loading"));
-        if (LaunchSettings.MissionControlMode)
+        if (!Application.CanStreamedLevelBeLoaded(introScene))
         {
-            // from the mission control room: leave it and start the simulator in tour mode
-            LaunchSettings.MissionControlMode = false;
-            SceneManager.LoadSceneAsync(LaunchSettings.SimulatorScene, LoadSceneMode.Single);
+            Debug.LogWarning("PauseMenu: scene '" + introScene + "' is not in the build settings.");
             return;
         }
-        Scene s = SceneManager.GetActiveScene();
-        if (s.buildIndex >= 0) SceneManager.LoadSceneAsync(s.buildIndex);
-        else SceneManager.LoadSceneAsync(s.name);
+        leaving = true;
+        LaunchSettings.MissionControlMode = false;
+        LaunchSettings.StartTourOnIntro = true;
+        SetLabel(bTutorial, Loc.T("menu_loading"));
+        SceneManager.LoadSceneAsync(introScene, LoadSceneMode.Single);
     }
 
     void Refresh()
@@ -275,7 +279,7 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         SetLabel(bLanguage, Loc.T("menu_language"));
         SetLabel(bInfo, Loc.T(InfoSettings.Advanced ? "pause_info_adv" : "pause_info_std"));
         SetLabel(bPower, Loc.T(PowerSettings.Enabled ? "pause_power_on" : "pause_power_off"));
-        SetLabel(bColour, Loc.T(ColourSettings.ColourBlind ? "pause_colour_cb" : "pause_colour_std"));
+        SetLabel(bColour, Loc.T(ColourSettings.LabelKey));
         SetLabel(bVoice, !VoiceSettings.Supported ? Loc.T("pause_voice_na")
                          : Loc.T(VoiceSettings.Enabled ? "pause_voice_on" : "pause_voice_off"));
         SetLabel(bSettingsBack, Loc.T("menu_back"));
@@ -317,7 +321,7 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
     // Where the menu wants to be: in front of the eyes, a little below eye level, facing you.
     void TargetPose(Transform head, out Vector3 pos, out Quaternion rot)
     {
-        float d = LaunchSettings.MissionControlMode ? Mathf.Min(distance, 1.3f) : distance;   // closer than the room's walls
+        float d = LaunchSettings.MissionControlMode ? Mathf.Min(distance, 2.0f) : distance;   // a bit closer in the room (it's drawn on top of the walls anyway)
         pos = head.position + head.forward * d - head.up * drop;
         rot = Quaternion.LookRotation(head.forward, head.up);
     }
@@ -418,6 +422,19 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
     //  Pointer: controller lasers in the headset, the mouse on desktop (MenuPointer)
     // ---------------------------------------------------------------------------------
 
+    // While the menu is open the lasers (ours, or the mission control room's) hit only the menu:
+    // panels, the satellite or the room's monitors in front of it no longer catch them first.
+    void SetLaserTarget(Transform root)
+    {
+        if (pointerGo != null)
+        {
+            MenuPointer own = pointerGo.GetComponent<MenuPointer>();
+            if (own != null) own.exclusiveRoot = root;
+        }
+        if (LaunchSettings.MissionControlMode && MissionControl.Instance != null && MissionControl.Instance.pointer != null)
+            MissionControl.Instance.pointer.exclusiveRoot = root;
+    }
+
     void BuildPointer()
     {
         if (LaunchSettings.MissionControlMode) return;       // the room's own pointer clicks the menu there
@@ -433,6 +450,7 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         mp.viewCamera = cam;
         mp.leftController = left;
         mp.rightController = right;
+        mp.followViewRig = true;                             // onboard view: lasers start at your hands, not a head-height away
     }
 
     Transform MakeController(string name, string hand)
@@ -502,6 +520,11 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         var go = new GameObject(id + " Page");
         go.transform.SetParent(ui, false);
         pages[id] = go;
+        // the panel itself stops the controllers' lasers (it isn't a button, so nothing happens on click)
+        var stop = new GameObject("Laser Stop");
+        stop.transform.SetParent(go.transform, false);
+        stop.transform.localPosition = new Vector3(0f, 0f, 0.03f);
+        stop.AddComponent<BoxCollider>().size = new Vector3(size.x, size.y, 0.02f);
         if (LeanSkin.Available)
             LeanSkin.Card(go.transform, "Card", new Vector3(0f, 0f, 0.03f), size, cardColor, frameColor, 0.06f, true, SortCard, true);   // Lean GUI look
         else

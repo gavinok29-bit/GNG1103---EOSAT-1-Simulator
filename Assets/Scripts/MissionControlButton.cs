@@ -223,7 +223,7 @@ public class MissionControlButton : MonoBehaviour
         text.text = Loc.T("mc_sat_button");
         text.color = hover ? hoverColor : color;
 
-        if (click) GoToMissionControl();
+        if (click) { LeanSkin.Click(transform.position); GoToMissionControl(); }
     }
 
     bool Pointing(Hand h, InputAction trigger, LineRenderer laser, Camera cam, ref bool click, out bool on)
@@ -231,11 +231,11 @@ public class MissionControlButton : MonoBehaviour
         on = false;
         Transform space = cam.transform.parent;
         if (space == null || h.pos.activeControl == null) return false;
-        Vector3 p = space.TransformPoint(h.pos.ReadValue<Vector3>());
+        Vector3 p = space.TransformPoint(VRViewRig.HandPoint(h.pos.ReadValue<Vector3>()));
         Quaternion r = space.rotation * h.rot.ReadValue<Quaternion>();
         if (h.aimPos.activeControl != null && h.aimRot.activeControl != null)
         {
-            p = space.TransformPoint(h.aimPos.ReadValue<Vector3>());
+            p = space.TransformPoint(VRViewRig.HandPoint(h.aimPos.ReadValue<Vector3>()));
             r = space.rotation * h.aimRot.ReadValue<Quaternion>();
         }
         var ray = new Ray(p, r * Vector3.forward);

@@ -46,8 +46,12 @@ public static class LaunchSettings
 
     public static void MarkChosen() { HasChoice = true; }
 
-    /// <summary>True while the guided tour runs (TUTORIAL button). The tour always plays the recording.</summary>
+    /// <summary>True while the guided tour runs the simulator on the platform's screen (TutorialController).
+    /// The tour always plays the built-in recording.</summary>
     public static bool TutorialMode;
+
+    /// <summary>Set by the pause menu's TUTORIAL button: the intro screen starts the tour as soon as it opens.</summary>
+    public static bool StartTourOnIntro;
 
     /// <summary>Scene names used to move between the intro screen, the simulator and mission control.</summary>
     public const string IntroScene = "StartingScreen";

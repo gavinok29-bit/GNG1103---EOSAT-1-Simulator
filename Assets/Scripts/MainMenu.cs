@@ -13,8 +13,10 @@ using UnityEngine.SceneManagement;
 //    DATA SOURCE switches between LIVE (TCP to vr_stub.py / the simulator) and RECORDED FILE
 //    +           (left of DATA SOURCE) the RECORDINGS list: pick which recording RECORDED FILE
 //                plays, see each one's date, time and important events (RecordingPicker)
-//    TUTORIAL    starts the guided tour (TutorialController) in the simulator scene
-//    LANGUAGE    English <-> Français (everything, including the simulator scene)
+//    TUTORIAL    starts the guided tour (TutorialController) here on the platform
+//    SETTINGS    (the old LANGUAGE button) opens MainMenuSettings: LANGUAGE (English <-> Français,
+//                everything, including the simulator scene), panel info, power data, colours, voice
+//    QUIT        (right of SETTINGS, red) closes the app (in the Editor: stops Play mode)
 //
 //  Point with either controller and pull the trigger, or click with the mouse.
 //  Keyboard shortcuts on desktop: Enter = start, T = tutorial, Esc = back.
@@ -45,8 +47,11 @@ public class MainMenu : MonoBehaviour
 
     InputAction enterKey, tutorialKey, backKey;
     bool loading;
-    MenuButton recordingsButton;
+    MenuButton recordingsButton, settingsButton, quitButton;
     RecordingPicker picker;
+    MainMenuSettings settings;
+
+    bool SubPageOpen { get { return (picker != null && picker.IsOpen) || (settings != null && settings.IsOpen); } }
 
     void Awake()
     {
@@ -60,6 +65,77 @@ public class MainMenu : MonoBehaviour
         backKey = new InputAction("Menu Back", InputActionType.Button, "<Keyboard>/escape");
         backKey.AddBinding("<XRController>{LeftHand}/{MenuButton}");
         AddRecordingsButton();
+        AddSettingsButton();
+        AddQuitButton();
+    }
+
+    // SETTINGS and QUIT share the bottom row, half width each: QUIT is a red copy of SETTINGS.
+    void AddQuitButton()
+    {
+        if (settingsButton == null) return;
+        GameObject src = settingsButton.gameObject;
+        BoxCollider col = src.GetComponent<BoxCollider>();
+        float w = col != null ? col.size.x : 2.2f;
+        const float gap = 0.08f;
+        float half = (w - gap) * 0.5f;
+        Vector3 row = src.transform.localPosition;
+
+        bool wasActive = src.activeSelf;
+        src.SetActive(false);                                  // the copy's Awake runs after it's placed
+        GameObject go = Instantiate(src, src.transform.parent, false);
+        src.SetActive(wasActive);
+        go.name = "Button quit";
+        quitButton = go.GetComponent<MenuButton>();
+        quitButton.id = "quit";
+        quitButton.baseColor = new Color(0.72f, 0.16f, 0.16f, 1f);
+        quitButton.hoverColor = new Color(1f, 0.38f, 0.32f, 1f);
+        Narrow(quitButton, half);
+        go.transform.localPosition = row + new Vector3((half + gap) * 0.5f, 0f, 0f);
+        go.SetActive(wasActive);
+
+        Narrow(settingsButton, half);
+        settingsButton.MoveTo(row - new Vector3((half + gap) * 0.5f, 0f, 0f));
+    }
+
+    // Make a button `width` wide (collider, box and label), its text shrinking to fit.
+    static void Narrow(MenuButton b, float width)
+    {
+        BoxCollider col = b.GetComponent<BoxCollider>();
+        if (col != null) col.size = new Vector3(width, col.size.y, col.size.z);
+        if (b.body != null && b.body.transform != b.transform)
+        {
+            Vector3 s = b.body.transform.localScale;
+            b.body.transform.localScale = new Vector3(width, s.y, s.z);
+        }
+        if (b.label != null)
+        {
+            Vector2 sd = b.label.rectTransform.sizeDelta;
+            b.label.rectTransform.sizeDelta = new Vector2(width * 0.85f, sd.y);
+            b.label.enableAutoSizing = true;
+            b.label.fontSizeMax = b.label.fontSize;
+            b.label.fontSizeMin = b.label.fontSize * 0.4f;
+        }
+    }
+
+    void Quit()
+    {
+        if (loading) return;
+        loading = true;
+        WindowsDefaultMic.Restore();                           // put the PC's microphone back, if voice switched it
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
+    }
+
+    // The LANGUAGE button becomes SETTINGS (language is the first choice on the settings page).
+    void AddSettingsButton()
+    {
+        if (languageButton == null) return;
+        settingsButton = languageButton;
+        settingsButton.id = "settings";
+        settingsButton.gameObject.name = "Button settings";
     }
 
     // The "+" button just left of DATA SOURCE, made from a copy of that button (so it looks the same).
@@ -127,6 +203,11 @@ public class MainMenu : MonoBehaviour
             }
         ShowTutorial(false);
         Refresh();
+        if (LaunchSettings.StartTourOnIntro)                  // TUTORIAL in the pause menu
+        {
+            LaunchSettings.StartTourOnIntro = false;
+            StartTour();
+        }
     }
 
     // Lean GUI look: the console's box backplates become rounded cards with a glowing outline.
@@ -182,9 +263,11 @@ public class MainMenu : MonoBehaviour
 
     void Update()
     {
-        if (enterKey.WasPressedThisFrame() && !TutorialOpen && !(picker != null && picker.IsOpen)) OnButton("start");
+        if (TutorialController.Instance != null) return;     // the tour has the controls
+        if (enterKey.WasPressedThisFrame() && !TutorialOpen && !SubPageOpen) OnButton("start");
         if (tutorialKey.WasPressedThisFrame()) StartTour();
         if (backKey.WasPressedThisFrame() && picker != null && picker.IsOpen) picker.Close();
+        else if (backKey.WasPressedThisFrame() && settings != null && settings.IsOpen) settings.Close();
         else if (backKey.WasPressedThisFrame() && TutorialOpen) ShowTutorial(false);
     }
 
@@ -207,7 +290,12 @@ public class MainMenu : MonoBehaviour
                 if (picker == null && menuPanel != null) picker = RecordingPicker.Create(this, menuPanel);
                 if (picker != null) picker.Open();
                 break;
+            case "settings":
+                if (settings == null && menuPanel != null) settings = MainMenuSettings.Create(this, menuPanel);
+                if (settings != null) settings.Open();
+                break;
             case "back": ShowTutorial(false); break;
+            case "quit": Quit(); break;
             case "language": Loc.Toggle(); break;   // Refresh runs from Loc.Changed
         }
     }
@@ -218,15 +306,14 @@ public class MainMenu : MonoBehaviour
         if (menuPanel != null) menuPanel.SetActive(!on);
     }
 
-    // The guided tour runs in the simulator scene with the recording paused (TutorialController).
+    // The guided tour runs here on the platform, with the simulator on a big screen (TutorialController).
     void StartTour()
     {
-        if (loading) return;
-        loading = true;
-        LaunchSettings.TutorialMode = true;
-        LaunchSettings.MarkChosen();
-        if (tutorialButton != null && tutorialButton.label != null) tutorialButton.label.text = Loc.T("menu_loading");
-        SceneManager.LoadSceneAsync(simulatorScene);
+        if (loading || TutorialController.Instance != null) return;
+        if (picker != null && picker.IsOpen) picker.Close();
+        if (settings != null && settings.IsOpen) settings.Close();
+        ShowTutorial(false);
+        TutorialController.Begin(this);
     }
 
     void StartSimulator()
@@ -265,8 +352,9 @@ public class MainMenu : MonoBehaviour
         SetLabel(sourceButton, live ? Loc.F("menu_source_live", LaunchSettings.Host + ":" + LaunchSettings.Port)
                                     : Loc.T("menu_source_file"));
         SetLabel(tutorialButton, Loc.T("menu_tutorial"));
+        SetLabel(settingsButton, Loc.T("pause_settings"));
+        SetLabel(quitButton, Loc.T("menu_quit"));
         SetLabel(missionControlButton, Loc.T("menu_missioncontrol"));
-        SetLabel(languageButton, Loc.T("menu_language"));
         SetLabel(backButton, Loc.T("menu_back"));
         Set(sourceInfo, live ? Loc.T("menu_source_live_info") : ChosenRecording());   // one line: it must fit above the pedestal
         SetLabel(recordingsButton, "+");

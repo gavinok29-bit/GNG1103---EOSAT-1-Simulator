@@ -98,7 +98,7 @@ public class VRLinkClient : MonoBehaviour
 
     [Header("File playback controls")]
     public float playbackSpeed = 30f;          // sim seconds per real second
-    public float[] speedSteps = { 1f, 2f, 5f, 10f, 30f, 60f, 120f, 300f };
+    public float[] speedSteps = { 1f, 2f, 5f, 10f, 30f, 60f, 120f };   // capped at MaxPlaybackSpeed (x120)
     public float skipSeconds = 60f;            // arrow keys / grip buttons
     public bool startPaused = false;
 
@@ -730,16 +730,23 @@ public class VRLinkClient : MonoBehaviour
     public void Faster() { StepSpeed(+1); }
     public void Slower() { StepSpeed(-1); }
 
+    /// <summary>The fastest playback speed you can step up to (whatever the scene's Speed Steps list holds).</summary>
+    public const float MaxPlaybackSpeed = 120f;
+
     void StepSpeed(int dir)
     {
         if (!RequireFile()) return;
         if (speedSteps == null || speedSteps.Length == 0) speedSteps = new[] { 1f, 10f, 30f, 100f };
+        // the steps up to the top speed (x120)
+        var steps = new List<float>();
+        foreach (float s in speedSteps) if (s > 0f && s <= MaxPlaybackSpeed) steps.Add(s);
+        if (steps.Count == 0) steps.Add(Mathf.Min(30f, MaxPlaybackSpeed));
         // find the nearest step, then move one up / down
         int best = 0;
-        for (int i = 1; i < speedSteps.Length; i++)
-            if (Mathf.Abs(speedSteps[i] - playbackSpeed) < Mathf.Abs(speedSteps[best] - playbackSpeed)) best = i;
-        int next = Mathf.Clamp(best + dir, 0, speedSteps.Length - 1);
-        playbackSpeed = speedSteps[next];
+        for (int i = 1; i < steps.Count; i++)
+            if (Mathf.Abs(steps[i] - playbackSpeed) < Mathf.Abs(steps[best] - playbackSpeed)) best = i;
+        int next = Mathf.Clamp(best + dir, 0, steps.Count - 1);
+        playbackSpeed = steps[next];
         ShowToast(Loc.F("toast_speed", Loc.N(playbackSpeed, "0.##")), 1.5f);
     }
 
@@ -1106,9 +1113,9 @@ public class VRLinkClient : MonoBehaviour
         return sb.ToString();
     }
 
-    /// <summary>Advanced panel text (see InfoSettings). The guided tour always uses it, because its
-    /// steps point at particular rows.</summary>
-    public static bool AdvancedInfo { get { return InfoSettings.Advanced || TutorialController.Instance != null; } }
+    /// <summary>Advanced panel text (see InfoSettings). The guided tour always uses the standard text,
+    /// whatever the setting, because its steps point at particular rows.</summary>
+    public static bool AdvancedInfo { get { return InfoSettings.Advanced && TutorialController.Instance == null; } }
 
     // Standard: no ECI vectors, no quaternion; a key to the arrows drawn around the satellite instead.
     string GetStandardPositionReadout(VRState f)

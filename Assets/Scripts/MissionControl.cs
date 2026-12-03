@@ -22,7 +22,9 @@ using TrackedPoseDriver = UnityEngine.InputSystem.XR.TrackedPoseDriver;
 //    power monitor    on the right wall: the POWER panel (POWER DATA setting only; otherwise it says
 //                     how to turn it on), with a POWER GRAPH button on its bezel that shows / hides
 //                     the power history graph. Added by this script, so older rooms get it too.
-//    back wall        a window onto orbit: the satellite, the Earth and the Sun
+//    back wall        a window onto orbit: the whole Earth from far out, the satellite marked, and
+//                     its predicted path for the next orbit (OrbitPathView)
+//  The floating info panels are only on the side monitors, not on the camera views.
 //    left wall        a full-length mirror (MirrorSurface) showing you as an astronaut (PlayerAvatar)
 //    desk             ENTER SIMULATION (goes into the simulator, same moment of the recording),
 //                     MAIN MENU, SETTINGS (the pause menu: settings and keybinds), and
@@ -69,7 +71,6 @@ public class MissionControl : MonoBehaviour, IMenuHandler
     public int tileWidth = 400, tileHeight = 225;
     public int panelTextureWidth = 900;
     public int windowWidth = 1600, windowHeight = 700;
-    public float windowDistance = 9f;       // window camera: units behind the satellite
     public float windowFov = 75f;
     public float onboardNearClip = 0.9f;    // skip the inside of the satellite's hull
 
@@ -106,6 +107,8 @@ public class MissionControl : MonoBehaviour, IMenuHandler
     {
         Instance = this;
         LaunchSettings.MissionControlMode = true;
+        DimCrates();
+        RemoveWindowBars();
         AddSettingsButton();
         AddSolidColliders();
         BuildPowerMonitor();
@@ -188,6 +191,60 @@ public class MissionControl : MonoBehaviour, IMenuHandler
         gm.SetColor("_BaseColor", new Color(0.3f, 0.85f, 1f)); gm.color = new Color(0.3f, 0.85f, 1f);
         glow.GetComponent<MeshRenderer>().sharedMaterial = gm;
         owned.Add(gm);
+    }
+
+    // The window onto orbit is one seamless view: rooms built before take out its two dividing bars.
+    void RemoveWindowBars()
+    {
+        if (windowScreen == null || windowScreen.transform.parent == null) return;
+        foreach (Transform t in windowScreen.transform.parent.GetComponentsInChildren<Transform>(true))
+            if (t.name == "Bar") t.gameObject.SetActive(false);
+    }
+
+    // The sci-fi kit's crates glow green: each has a green point light, glowing side-light strips
+    // (Light_SideLight_*) and an emission map on its material. Switch all of that off, on the crates only
+    // (their materials are shared with other kit pieces, so the crates get their own copies).
+    void DimCrates()
+    {
+        var copies = new Dictionary<Material, Material>();
+        var stripCopies = new Dictionary<Material, Material>();
+        Color unlitStrip = new Color(0.12f, 0.14f, 0.16f, 1f);            // a dark, switched-off strip
+        int crates = 0, lights = 0;
+        foreach (GameObject root in gameObject.scene.GetRootGameObjects())
+            foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (!t.name.StartsWith("Crate_") || (t.parent != null && t.parent.name.StartsWith("Crate_"))) continue;
+                crates++;
+                foreach (Light l in t.GetComponentsInChildren<Light>(true)) { l.enabled = false; lights++; }
+                foreach (Renderer r in t.GetComponentsInChildren<Renderer>(true))
+                {
+                    bool strip = r.name.Contains("Light");                  // the glowing strips
+                    var cache = strip ? stripCopies : copies;
+                    Material[] mats = r.sharedMaterials;
+                    for (int i = 0; i < mats.Length; i++)
+                    {
+                        Material src = mats[i];
+                        if (src == null) continue;
+                        Material m;
+                        if (!cache.TryGetValue(src, out m))
+                        {
+                            m = new Material(src) { name = src.name + " (no glow)" };
+                            m.DisableKeyword("_EMISSION");
+                            foreach (string p in new[] { "_EmissionColor", "_EmissionColorUI" })
+                                if (m.HasProperty(p)) m.SetColor(p, Color.black);
+                            if (strip)
+                                foreach (string p in new[] { "_BaseColor", "_Color", "_TintColor" })
+                                    if (m.HasProperty(p)) m.SetColor(p, unlitStrip);
+                            m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.EmissiveIsBlack;
+                            cache[src] = m;
+                            owned.Add(m);
+                        }
+                        mats[i] = m;
+                    }
+                    r.sharedMaterials = mats;
+                }
+            }
+        if (crates > 0) Debug.Log("MissionControl: switched off the glow on " + crates + " crates (" + lights + " lights).");
     }
 
     // The outer walls, floor and desk already collide. Rooms built before this also let you walk
@@ -520,15 +577,15 @@ public class MissionControl : MonoBehaviour, IMenuHandler
         RenderPipelineManager.beginCameraRendering += FaceLabels;
     }
 
-    // What each monitor shows. The floating info panels only appear on the free camera (on the
-    // other views they'd be seen from the side or from behind); the Earth arrow is left out where
-    // the simulator hides it too.
+    // What each monitor shows. The floating info panels are on the side monitors, so no camera view
+    // shows them (on the free camera they'd only cover the satellite); the Earth arrow is left out
+    // where the simulator hides it too. The window's orbit path and satellite marker are only in the window.
     static int MaskFor(VRViewRig.View v)
     {
-        int m = ~((1 << Layer) | (1 << 5) | (1 << PlayerAvatar.AvatarLayer));   // never the room or your avatar
+        int m = ~((1 << Layer) | (1 << 5) | (1 << PlayerAvatar.AvatarLayer) | (1 << OrbitPathView.Layer) | (1 << PassthroughView.Layer));   // never the room, your avatar or the pause menu's AR view
         switch (v)
         {
-            case VRViewRig.View.Orbit: return m;
+            case VRViewRig.View.Orbit: return m & ~(1 << OverlayLayer);
             case VRViewRig.View.SunFixed: return m & ~(1 << OverlayLayer);
             case VRViewRig.View.Onboard: return m & ~((1 << OverlayLayer) | (1 << EarthArrowLayer) | (1 << BodyAxesLayer));
             default: return m & ~((1 << OverlayLayer) | (1 << EarthArrowLayer));
@@ -593,8 +650,14 @@ public class MissionControl : MonoBehaviour, IMenuHandler
         windowCam = MakeCamera("MC Window", windowWidth, windowHeight, simCam);
         windowCam.fieldOfView = windowFov;
         windowCam.cullingMask &= ~((1 << OverlayLayer) | (1 << ArrowsLayer) | (1 << EarthArrowLayer) | (1 << BodyAxesLayer));   // a window onto space: no panels or arrows
+        windowCam.nearClipPlane = 5f;                 // it stands ~1000 units out: keeps the Earth's depth precise
         AssignTexture(windowScreen, windowCam.targetTexture);
+        // the whole Earth from far out, with the satellite marked and its predicted orbit drawn
+        orbitView = OrbitPathView.Create(transform, link, windowCam);
+        owned.Add(orbitView.gameObject);
     }
+
+    OrbitPathView orbitView;
 
     Camera MakeCamera(string name, int w, int h, Camera copyFrom)
     {
@@ -611,7 +674,7 @@ public class MissionControl : MonoBehaviour, IMenuHandler
         else c.fieldOfView = 60f;
         c.nearClipPlane = 0.05f;
         c.farClipPlane = 20000f;              // the Sun is ~2000 units out
-        c.cullingMask = ~((1 << Layer) | (1 << 5) | (1 << PlayerAvatar.AvatarLayer));   // not the room, not head-locked UI, not your avatar
+        c.cullingMask = ~((1 << Layer) | (1 << 5) | (1 << PlayerAvatar.AvatarLayer) | (1 << PassthroughView.Layer));   // not the room, not head-locked UI, not your avatar, not the pause menu in its AR view
         var rt = new RenderTexture(w, h, 24) { name = name, antiAliasing = 2 };
         rt.Create();
         owned.Add(rt);
@@ -672,20 +735,10 @@ public class MissionControl : MonoBehaviour, IMenuHandler
         c.cullingMask = MaskFor(v);
     }
 
-    // Behind the satellite, looking out between the Earth and the Sun, so the window shows
-    // the satellite with the Earth and (when they're not on opposite sides) the Sun.
+    // Far out in space, looking at the whole Earth with the satellite and its orbit in view (OrbitPathView).
     void PlaceWindow()
     {
-        if (link == null || link.satellite == null || link.earth == null) return;
-        Vector3 sat = link.satellite.position;
-        Vector3 e = (link.earth.position - sat).normalized;
-        Vector3 s = link.sun != null ? (link.sun.position - sat).normalized : e;
-        Vector3 look = Vector3.Dot(e, s) < -0.6f ? e : (e + s).normalized;
-        if (look.sqrMagnitude < 1e-6f) look = e;
-        Vector3 up = Vector3.ProjectOnPlane(-e, look);
-        if (up.sqrMagnitude < 1e-6f) up = Vector3.ProjectOnPlane(Vector3.up, look);
-        windowCam.transform.SetPositionAndRotation(sat - look * windowDistance + up.normalized * 1.5f,
-                                                   Quaternion.LookRotation(look, up.normalized));
+        if (orbitView != null) orbitView.PlaceCamera();
     }
 
     // Called after the info panels have turned (MissionControlPanels runs later in the frame).

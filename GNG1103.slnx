@@ -1,22 +1,22 @@
 ﻿<Solution>
+  <Project Path="Assembly-CSharp.csproj" />
   <Project Path="ParallelCascades.ProceduralShaders.Editor.csproj" />
   <Project Path="LeanCommon.csproj" />
   <Project Path="LeanTransition.csproj" />
-  <Project Path="Assembly-CSharp.csproj" />
   <Project Path="Assembly-CSharp-Editor.csproj" />
-  <Project Path="ParallelCascades.ProceduralPlanetGenerationCommon.Runtime.csproj" />
-  <Project Path="CW.Common.csproj" />
   <Project Path="LeanGUI.csproj" />
-  <Project Path="ParallelCascades.ProceduralShaders.Runtime.csproj" />
   <Project Path="Unity.XR.Interaction.Toolkit.Samples.StarterAssets.csproj" />
+  <Project Path="CW.Common.csproj" />
   <Project Path="ParallelCascades.ProceduralPlanetGenerationLite.Runtime.csproj" />
+  <Project Path="ParallelCascades.ProceduralPlanetGenerationCommon.Runtime.csproj" />
   <Project Path="ParallelCascades.Common.Runtime.csproj" />
+  <Project Path="ParallelCascades.ProceduralShaders.Runtime.csproj" />
   <Project Path="ParallelCascades.ProceduralPlanetGenerationLite.Editor.csproj" />
+  <Project Path="Unity.XR.Interaction.Toolkit.Samples.StarterAssets.Editor.csproj" />
   <Project Path="ParallelCascades.ProceduralPlanetGenerationCommon.Editor.csproj" />
   <Project Path="ParallelCascades.ProceduralPlanetGenerationCommon.PostProcessing.csproj" />
   <Project Path="ParallelCascades.Common.Editor.csproj" />
   <Project Path="LeanTransition.Editor.csproj" />
-  <Project Path="Unity.XR.Interaction.Toolkit.Samples.StarterAssets.Editor.csproj" />
   <Project Path="ParallelCascades.ProceduralPlanetGeneration.Runtime.csproj" />
   <Project Path="ParallelCascades.Common.Rendering.csproj" />
 </Solution>

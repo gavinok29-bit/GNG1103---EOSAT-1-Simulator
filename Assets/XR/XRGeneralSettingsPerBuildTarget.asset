@@ -36,6 +36,8 @@ MonoBehaviour:
     settings: {fileID: 6082179859985495155}
   - buildTarget: 13
     settings: {fileID: 1065030956338559216}
+  - buildTarget: 7
+    settings: {fileID: 7790657876444149509}
 --- !u!114 &1065030956338559216
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -50,6 +52,23 @@ MonoBehaviour:
   m_EditorClassIdentifier: Unity.XR.Management::UnityEngine.XR.Management.XRGeneralSettings
   m_Manager: {fileID: 4821542567468015282}
   m_InitManagerOnStart: 1
+--- !u!114 &1509393995527157063
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4c3631f5e58749a59194e0cf6baf6d5, type: 3}
+  m_Name: Android Providers
+  m_EditorClassIdentifier: Unity.XR.Management::UnityEngine.XR.Management.XRManagerSettings
+  m_RequiresSettingsUpdate: 0
+  m_AutomaticLoading: 0
+  m_AutomaticRunning: 0
+  m_Loaders:
+  - {fileID: 11400000, guid: 41a5d0b989f55e14d8f64b1408ded067, type: 2}
 --- !u!114 &4821542567468015282
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -65,7 +84,8 @@ MonoBehaviour:
   m_RequiresSettingsUpdate: 0
   m_AutomaticLoading: 0
   m_AutomaticRunning: 0
-  m_Loaders: []
+  m_Loaders:
+  - {fileID: 11400000, guid: 41a5d0b989f55e14d8f64b1408ded067, type: 2}
 --- !u!114 &6082179859985495155
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -79,4 +99,18 @@ MonoBehaviour:
   m_Name: Standalone Settings
   m_EditorClassIdentifier: Unity.XR.Management::UnityEngine.XR.Management.XRGeneralSettings
   m_Manager: {fileID: -7831540182538670487}
+  m_InitManagerOnStart: 1
+--- !u!114 &7790657876444149509
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d236b7d11115f2143951f1e14045df39, type: 3}
+  m_Name: Android Settings
+  m_EditorClassIdentifier: Unity.XR.Management::UnityEngine.XR.Management.XRGeneralSettings
+  m_Manager: {fileID: 1509393995527157063}
   m_InitManagerOnStart: 1

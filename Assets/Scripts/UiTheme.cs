@@ -29,7 +29,15 @@ public class UiTheme : ScriptableObject
     [Header("Lean GUI sounds")]
     public AudioClip click;
     public AudioClip back;
-    [Range(0f, 1f)] public float volume = 0.5f;
+    [Range(0f, 1f)] public float volume = 1f;
+
+    [Header("Ambience (AmbientSound plays these on a loop)")]
+    [Tooltip("The background hum everywhere: the 3D Scifi Kit's Ambiant_Loop.")]
+    public AudioClip ambience;
+    [Range(0f, 1f)] public float ambienceVolume = 0.3f;
+    [Tooltip("Layered on top in the mission control room: the kit's Computer_loop.")]
+    public AudioClip roomAmbience;
+    [Range(0f, 1f)] public float roomAmbienceVolume = 0.15f;
 
     [Header("Colours")]
     public Color panelColor = new Color(0.03f, 0.06f, 0.11f, 0.92f);

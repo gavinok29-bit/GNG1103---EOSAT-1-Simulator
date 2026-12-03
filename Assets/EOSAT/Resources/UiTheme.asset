@@ -20,7 +20,11 @@ MonoBehaviour:
   alert: {fileID: 21300000, guid: 9b0a6bc822a2af5479e829d7a6d68a2a, type: 3}
   click: {fileID: 8300000, guid: 622df6012652bdb498c7ec99b1b8a532, type: 3}
   back: {fileID: 8300000, guid: a3723b260c560944ca45ec5b066bc871, type: 3}
-  volume: 0.5
+  volume: 1
+  ambience: {fileID: 8300000, guid: 4445e2a7ab87349b58d1d84896d24e86, type: 3}
+  ambienceVolume: 0.15
+  roomAmbience: {fileID: 0}
+  roomAmbienceVolume: 0.15
   panelColor: {r: 0.03, g: 0.06, b: 0.11, a: 0.92}
   outlineColor: {r: 0.3, g: 0.7, b: 1, a: 0.9}
   shadowColor: {r: 0, g: 0, b: 0, a: 0.55}

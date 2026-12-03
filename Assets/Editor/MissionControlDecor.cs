@@ -152,7 +152,7 @@ public static class MissionControlDecor
             added++;
         }
 
-        // crates and pipes from the kit
+        // crates and pipes from the kit (MissionControl switches off their green glow when the room opens)
         GameObject crate = IntroScreenBuilder.Kit("Crate_01");
         if (crate != null)
         {

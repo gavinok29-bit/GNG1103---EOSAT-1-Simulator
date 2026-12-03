@@ -155,9 +155,11 @@ public static class LeanSkin
     // ---- panels: SCI FI UI Elements ------------------------------------------------
     //
     // Two looks from the pack, both a solid fill with a frame in the panel's accent colour over it:
-    //   * Panel-1 (every panel): a frame with a header tab, over a plain dark rectangle.
-    //   * the cut-corner panel (the GROUND TRACK panel): the pack's Panel-4 outline over Panel-5's shape
-    //     made solid (EOSAT/UI/SciFiFrame and SciFiFill), both 9-sliced so the cut corner keeps its shape.
+    //   * Panel-1 (menu cards: pause menu, intro console, tumble warning ...): a frame with a header tab,
+    //     over a plain dark rectangle.
+    //   * the cut-corner panel (the floating info panels, when its sprites are in UiTheme): the pack's
+    //     Panel-4 outline over Panel-5's shape made solid (EOSAT/UI/SciFiFrame and SciFiFill), both
+    //     9-sliced so the cut corner keeps its shape.
 
     /// <summary>True when panels use the SCI FI UI Elements look.</summary>
     public static bool SciFi
@@ -165,7 +167,7 @@ public static class LeanSkin
         get { UiTheme t = UiTheme.Get(); return t != null && t.useSciFiPanels && t.sciFiFrame != null; }
     }
 
-    /// <summary>True when the cut-corner look is available (the GROUND TRACK panel).</summary>
+    /// <summary>True when the cut-corner look is available (the floating info panels use it then).</summary>
     public static bool SciFiCut
     {
         get { UiTheme t = UiTheme.Get(); return SciFi && t.sciFiCutFrame != null; }
@@ -448,8 +450,22 @@ public static class LeanSkin
         UiTheme theme = UiTheme.Get();
         if (theme == null) return;
         AudioClip c = back && theme.back != null ? theme.back : theme.click;
-        if (c != null) AudioSource.PlayClipAtPoint(c, at, theme.volume);
+        if (c == null) return;
+        // 2D (not placed at the button), so a click is always at full volume wherever the button is
+        if (clickSource == null)
+        {
+            var go = new GameObject("UI Click Sound");
+            Object.DontDestroyOnLoad(go);
+            clickSource = go.AddComponent<AudioSource>();
+            clickSource.spatialBlend = 0f;
+            clickSource.playOnAwake = false;
+            clickSource.priority = 0;
+        }
+        clickSource.PlayOneShot(c, Mathf.Clamp01(theme.volume) * ClickBoost);
     }
+
+    static AudioSource clickSource;
+    const float ClickBoost = 1.6f;   // PlayOneShot allows above 1: louder than the clip itself
 
     /// <summary>Animate a Graphic's colour (LeanTransition).</summary>
     public static void Fade(Graphic g, Color to, float seconds = 0.12f)

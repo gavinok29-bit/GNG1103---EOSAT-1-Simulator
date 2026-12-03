@@ -70,6 +70,22 @@ public class VRViewRig : MonoBehaviour
 
     public static VRViewRig Instance { get; private set; }
 
+    // In the onboard view the headset's position is ignored (the eye stays at the camera point), so
+    // a controller's tracked position has to lose the head's position too, or its laser starts a
+    // head-height away from the controller. Every laser runs its tracked positions through this.
+    static InputAction eyePos;
+    public static Vector3 HandPoint(Vector3 tracked)
+    {
+        if (Instance == null || Instance.CurrentView != View.Onboard) return tracked;
+        if (eyePos == null)
+        {
+            eyePos = new InputAction("Onboard Eye Position", InputActionType.Value, "<XRHMD>/centerEyePosition",
+                                     expectedControlType: "Vector3");
+            eyePos.Enable();
+        }
+        return eyePos.activeControl != null ? tracked - eyePos.ReadValue<Vector3>() : tracked;
+    }
+
     [Header("References")]
     public Transform satellite;
     public Transform lookPivot;            // child of this; we turn it for stick/mouse look

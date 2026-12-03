@@ -53,6 +53,39 @@ public class CameraWheel : MonoBehaviour
 
     /// <summary>True while the wheel is open (A then picks the camera instead of pausing).</summary>
     public static bool IsOpen { get; private set; }
+    /// <summary>The trailer recorder drives the wheel (VideoOpen / VideoPoint / VideoClose).</summary>
+    public static bool VideoDriven;
+    public static CameraWheel Instance { get; private set; }
+
+    public void VideoOpen()
+    {
+        if (wheel == null || open) return;
+        open = IsOpen = true;
+        pointer = Vector2.zero;
+        highlighted = -1;
+        rig.InputBlocked = true;
+        RefreshWheel();
+        Transform head = rig.viewCamera.transform;
+        wheel.SetParent(head, false);
+        Place(wheel, wheelDistance, -wheelDistance * Mathf.Tan(headsetDropDegrees * Mathf.Deg2Rad), 0f);
+        SetWheelSize(headsetWheelSize * 0.8f);
+        wheel.gameObject.SetActive(true);
+    }
+
+    /// <summary>Where the pointer is on the wheel (-1..1); returns the wheel's world centre.</summary>
+    public Vector3 VideoPoint(Vector2 p)
+    {
+        if (!open || wheel == null) return Vector3.zero;
+        pointer = Vector2.ClampMagnitude(p, 1f);
+        int n = VRViewRig.AllViews.Length, pick = -1;
+        if (pointer.magnitude >= deadZone)
+            pick = Mathf.RoundToInt(Mathf.Repeat(Mathf.Atan2(pointer.x, pointer.y) * Mathf.Rad2Deg, 360f) / (360f / n)) % n;
+        if (pick != highlighted) { highlighted = pick; RefreshWheel(); }
+        dot.anchoredPosition = pointer * CanvasPixels * 0.5f;
+        return wheel.TransformPoint(new Vector3(pointer.x, pointer.y, 0f) * CanvasPixels * 0.5f);
+    }
+
+    public void VideoClose(bool choose) { Close(choose); }
 
     VRViewRig rig;
     InputAction openAction, acceptAction, aimPos, aimRot, handPos, handRot;
@@ -116,6 +149,7 @@ public class CameraWheel : MonoBehaviour
 
     void Start()
     {
+        Instance = this;
         if (rig == null || rig.viewCamera == null) { enabled = false; return; }
         BuildWheel();
         BuildIndicator();
@@ -128,6 +162,7 @@ public class CameraWheel : MonoBehaviour
     void Update()
     {
         if (wheel == null) return;
+        if (VideoDriven) { UpdateIndicator(); return; }
         bool paused = PauseMenu.Instance != null && PauseMenu.Instance.IsOpen;
 
         // the guided tour has its own buttons, so the wheel stays shut during it
@@ -272,7 +307,7 @@ public class CameraWheel : MonoBehaviour
             p = handPos.ReadValue<Vector3>(); r = handRot.ReadValue<Quaternion>();
         }
         else return false;
-        ray = new Ray(space.TransformPoint(p), (space.rotation * r) * Vector3.forward);
+        ray = new Ray(space.TransformPoint(VRViewRig.HandPoint(p)), (space.rotation * r) * Vector3.forward);
         return true;
     }
 
