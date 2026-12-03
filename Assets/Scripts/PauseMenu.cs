@@ -27,6 +27,10 @@ using TrackedPoseDriver = UnityEngine.InputSystem.XR.TrackedPoseDriver;
 //  for the real room around you (Meta Quest passthrough, see PassthroughView), with the menu still
 //  in front of you. Without passthrough (desktop, or Quest Link with it switched off) it opens over
 //  the simulation or the room.
+//  While open, the simulation is hidden and you see the real world around the menu, like AR
+//  (PassthroughView): the headset's passthrough cameras, or the webcam on desktop. Turn it off
+//  with "AR While Paused" on this component.
+//  The menu's card is solid to the lasers: they stop on it and can't click anything behind it.
 //  While open, a recorded file is paused and the time controls (PlaybackController) are off.
 //  Live data keeps running: the simulator owns time.
 //
@@ -48,6 +52,9 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
     public Color cardColor = new Color(0.03f, 0.06f, 0.11f, 1f);
     public Color titleColor = new Color(1f, 0.82f, 0.2f, 1f);
 
+    [Tooltip("While the menu is open, hide the simulation and show the real world behind it (headset passthrough, or the webcam on desktop).")]
+    public bool arWhilePaused = true;
+
     public bool IsOpen { get { return open; } }
 
     enum Page { Main, Settings, Keybinds }
@@ -67,6 +74,11 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
 
     bool open, wasPaused, playbackWasEnabled, keysShowVr, leaving;
     Page page;
+
+    // AR view while open (PassthroughView) and what it changed on the lasers
+    readonly PassthroughView ar = new PassthroughView();
+    MenuPointer roomPointer;                  // mission control's pointer, while it clicks the AR menu
+    int roomPointerMask, roomLaserLayer, ownLaserLayer;
 
     // ---------------------------------------------------------------------------------
     //  Create automatically in the simulator scene
@@ -108,6 +120,7 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         toggle.Dispose();
         if (ui != null) Destroy(ui.gameObject);
         if (pointerGo != null) Destroy(pointerGo);
+        ar.Dispose();
         foreach (Material m in materials) if (m != null) Destroy(m);
     }
 
@@ -131,17 +144,18 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         if (!open || ui == null) return;
         Follow();
         DrawOnTop();
-        // Everything in the menu (including the buttons' skins, built when they first show) goes on
-        // the layer the camera in use draws. The lasers follow it (MenuPointer.exclusiveRoot).
-        SetLayer(ui, MenuLayer());
+        ar.Tick();
+        ApplyLayer();
     }
 
-    // The AR view's camera draws only its own layer; the mission control room's camera only the
-    // room's layer; otherwise the default layer.
-    int MenuLayer()
+    // In the AR view only the "Pause AR" layer is drawn; in the mission control room only the room's
+    // layer is drawn and clicked. Everything in the menu (including the buttons' skins, built when
+    // they first show) goes on the right one.
+    void ApplyLayer()
     {
-        if (passthrough != null && passthrough.IsOn) return PassthroughView.Layer;
-        return LaunchSettings.MissionControlMode ? MissionControl.Layer : 0;
+        if (ar.Active) SetLayer(ui, PassthroughView.Layer);
+        else if (LaunchSettings.MissionControlMode) SetLayer(ui, MissionControl.Layer);
+        else SetLayer(ui, 0);
     }
 
     static void SetLayer(Transform t, int layer)
@@ -171,11 +185,10 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         if (playback != null) { playbackWasEnabled = playback.enabled; playback.enabled = false; }
         keysShowVr = XRSettings.isDeviceActive;
         Place();
-        if (passthrough != null) passthrough.Begin(ViewCamera());   // the real room behind the menu, when the headset can
-        SetLayer(ui, MenuLayer());
         ui.gameObject.SetActive(true);
         if (pointerGo != null) pointerGo.SetActive(true);
-        SetLaserTarget(ui);
+        if (arWhilePaused) EnterAr();
+        ApplyLayer();
         ShowPage(Page.Main);
     }
 
@@ -183,7 +196,7 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
     {
         if (!open) return;
         open = false;
-        if (passthrough != null) passthrough.End();               // back to the simulation
+        ExitAr();
         ui.gameObject.SetActive(false);
         if (pointerGo != null) pointerGo.SetActive(false);
         SetLaserTarget(null);
@@ -327,6 +340,41 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
         TargetPose(cam.transform, out pos, out rot);
         float k = 1f - Mathf.Exp(-followSpeed * Time.unscaledDeltaTime);
         ui.SetPositionAndRotation(Vector3.Lerp(ui.position, pos, k), Quaternion.Slerp(ui.rotation, rot, k));
+    }
+
+    // ---------------------------------------------------------------------------------
+    //  AR view: the real world behind the menu (PassthroughView)
+    // ---------------------------------------------------------------------------------
+
+    void EnterAr()
+    {
+        ar.Enter(ViewCamera());
+        if (!ar.Active) return;
+        // the lasers must be on the AR layer to be seen, and the room's pointer must be able to hit it
+        MenuPointer own = pointerGo != null ? pointerGo.GetComponent<MenuPointer>() : null;
+        if (own != null) { ownLaserLayer = own.LaserLayer; own.SetLaserLayer(PassthroughView.Layer); }
+        roomPointer = LaunchSettings.MissionControlMode && MissionControl.Instance != null ? MissionControl.Instance.pointer : null;
+        if (roomPointer != null)
+        {
+            roomPointerMask = roomPointer.raycastMask;
+            roomLaserLayer = roomPointer.LaserLayer;
+            roomPointer.raycastMask = roomPointerMask | (1 << PassthroughView.Layer);
+            roomPointer.SetLaserLayer(PassthroughView.Layer);
+        }
+    }
+
+    void ExitAr()
+    {
+        if (!ar.Active) return;
+        ar.Exit();
+        MenuPointer own = pointerGo != null ? pointerGo.GetComponent<MenuPointer>() : null;
+        if (own != null) own.SetLaserLayer(ownLaserLayer);
+        if (roomPointer != null)
+        {
+            roomPointer.raycastMask = roomPointerMask;
+            roomPointer.SetLaserLayer(roomLaserLayer);
+            roomPointer = null;
+        }
     }
 
     // ---------------------------------------------------------------------------------
@@ -484,6 +532,16 @@ public class PauseMenu : MonoBehaviour, IMenuHandler
             Quad(go.transform, "Card", new Vector3(0f, 0f, 0.03f), size, Unlit(cardColor));
             Quad(go.transform, "Frame", new Vector3(0f, 0f, 0.035f), size + new Vector2(0.04f, 0.04f), Unlit(frameColor));
         }
+        // Solid to the lasers: they stop on the card instead of passing through to the room behind it,
+        // and buttons behind the card can't be clicked through it (MenuPointer, MenuBlocker).
+        // A trigger, so it never pushes you around; the pointer's raycasts still hit triggers.
+        var blocker = new GameObject("Card Collider");
+        blocker.transform.SetParent(go.transform, false);
+        blocker.transform.localPosition = new Vector3(0f, 0f, 0.03f);
+        var box = blocker.AddComponent<BoxCollider>();
+        box.size = new Vector3(size.x + 0.04f, size.y + 0.04f, 0.01f);
+        box.isTrigger = true;
+        blocker.AddComponent<MenuBlocker>();
         return go.transform;
     }
 

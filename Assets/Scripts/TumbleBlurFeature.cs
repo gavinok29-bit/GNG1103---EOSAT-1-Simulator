@@ -21,6 +21,8 @@ public class TumbleBlurFeature : ScriptableRendererFeature
     public static float Strength;
     /// <summary>The camera to blur (the headset camera); others (monitors, screenshots) are left alone.</summary>
     public static Camera TargetCamera;
+    /// <summary>Set while the pause menu's AR view is on: the blur would cover the see-through background.</summary>
+    public static bool Suspended;
     public static float StartMetres = 2.5f, EndMetres = 8f;
 
     [Tooltip("Blur radius at full strength, as a fraction of the screen height.")]
@@ -38,7 +40,7 @@ public class TumbleBlurFeature : ScriptableRendererFeature
 
     public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
     {
-        if (material == null || Strength <= 0.001f || maxRadius <= 0f) return;
+        if (material == null || Suspended || Strength <= 0.001f || maxRadius <= 0f) return;
         Camera cam = renderingData.cameraData.camera;
         if (TargetCamera == null || cam != TargetCamera) return;
 
