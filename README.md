@@ -3,6 +3,8 @@
 A Unity VR project for GNG 1103 (University of Ottawa).
 By: Gavin Okumura, Justin Sung, Anna Seibel, Olivia Kalombo
 
+https://github.com/user-attachments/assets/3038ffec-f0ca-493c-8316-e2408a6aac63
+
 ## Requirements
 
 - **Unity 6000.6.3f1**. Install this exact version through Unity Hub.
